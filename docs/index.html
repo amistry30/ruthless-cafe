@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Ruthless Cafe: find out what's wrong with your website</title>
+  <meta name="description" content="Three hard-to-please visitors try your website in a real browser, then tell you where they got lost, what got on their nerves and what to fix first. Free, and runs on your own computer.">
+  <link rel="icon" href="cafe/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="cafe/fonts/alegreya-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="cafe/styles.css">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <a href="./" class="brand"><img src="cafe/logo.svg" alt="" width="60" height="60">Ruthless Cafe</a>
+    <nav aria-label="Main"><a class="navlink" href="report.html">Example report</a><a class="navlink" href="#get">Get the cafe</a></nav>
+  </header>
+  <main id="main" tabindex="-1">
+    <div class="front intro">
+      <div>
+        <h1>Find out what's wrong with your website</h1>
+        <p>Three hard-to-please visitors sit down and try to use it. Then they tell you where they got lost, what got on their nerves and what to fix first.</p>
+        <p>They don't know you, and they won't be nice about it.</p>
+        <p class="row"><a class="btn primary" href="#get">Get the cafe</a><a class="btn" href="report.html">Read an example report</a></p>
+        <p class="small muted">Free. It runs on your own computer and uses your own Claude plan.</p>
+      </div>
+      <div><div id="replay"><img src="cafe.png" alt="A pixel-art cafe where three visitors sit at their tables, each looking at a website" width="1584" height="1056"></div>
+        <p class="small muted under">A replay of a real run. The canoe business is <a href="example/index.html">made up</a>, and its website is bad on purpose. What the visitors say about it isn't scripted.</p></div>
+    </div>
+
+    <h2>Meet the visitors</h2>
+    <ul class="guests big" id="guests"></ul>
+    <p>A researcher looks for similar sites, and a critic weighs it all up and gives the score.</p>
+
+    <h2>What you get</h2>
+    <dl class="gets">
+      <dt>A score out of 100</dt><dd>Strict on purpose, so an ordinary site lands in the middle. Grade it again after your changes to see whether the score moved.</dd>
+      <dt>Problems you can see</dt><dd>Each one says what happened and what a visitor was thinking, with a screenshot, so you can check it yourself.</dd>
+      <dt>A way to fix them</dt><dd>Copy a prompt into Claude Code, or let the cafe change a copy of your code. You look through the changes before any of them reach your folder.</dd>
+      <dt>A report to pass on</dt><dd>One file you can email to whoever looks after the site. <a href="report.html">Here's an example</a>.</dd>
+    </dl>
+
+    <h2>It picks ideas apart too</h2>
+    <p>No website yet? Tell the cafe what you like, what you can do and how much time you have. It comes up with ideas, looks for what already exists, and lets the same three visitors loose on them. The few that survive come with a cheap test to run this week and a prompt to start building.</p>
+
+    <section id="get" class="card" aria-labelledby="get-h" tabindex="-1">
+      <h2 id="get-h">Get the cafe</h2>
+      <h3>You need</h3>
+      <ul>
+        <li>A Mac or a Linux computer. Windows hasn't been tested yet.</li>
+        <li><a href="https://nodejs.org/en/download" rel="noopener noreferrer">Node.js</a>, version 22.13 or newer.</li>
+        <li><a href="https://code.claude.com/docs/en/setup" rel="noopener noreferrer">Claude Code</a>, signed in with your own paid Claude plan.</li>
+      </ul>
+      <h3>Then paste this into your Terminal</h3>
+      <div class="line"><pre class="prompt" id="cmd" tabindex="0">curl -fsSL https://amistry30.github.io/ruthless-cafe/install.sh | bash</pre><button data-copy="cmd" class="copybtn">Copy</button></div>
+      <p id="copystatus" class="sr-only" aria-live="polite"></p>
+      <p>It downloads the cafe into a folder called <code>Ruthless-Cafe</code>, sets it up and opens it in your browser. It doesn't ask for your password. Paste the same line later to get a newer version, and your past runs are kept.</p>
+      <p class="small">Careful about pasting things into a Terminal? Good. <a href="install.sh">Read the script first</a>, or <a href="https://github.com/amistry30/ruthless-cafe" rel="noopener noreferrer">look through all the code</a>.</p>
+    </section>
+
+    <h2>Good to know</h2>
+    <dl class="gets">
+      <dt>The visitors aren't real people</dt><dd>They're played by AI. Treat what they say as a tough first opinion, and still ask real people before you change anything big.</dd>
+      <dt>What it uses</dt><dd>Grading a site takes about 4 to 10 minutes and counts toward your Claude plan's limits. Afterwards the cafe shows how much it used. It stops if your plan starts charging for extra usage.</dd>
+      <dt>What stays with you</dt><dd>Your reports and screenshots are saved on your computer. To judge a site, its pages and screenshots are sent to Claude, like anything else you do in Claude Code. This page has no accounts, cookies or tracking.</dd>
+      <dt>What it won't do</dt><dd>The visitors never buy anything, send messages or fill in a form for real. Only grade sites you're allowed to test.</dd>
+      <dt>Something broken?</dt><dd><a href="https://github.com/amistry30/ruthless-cafe/issues" rel="noopener noreferrer">Tell me about it on GitHub</a>. For a security problem, <a href="https://github.com/amistry30/ruthless-cafe/security/advisories/new" rel="noopener noreferrer">report it privately</a> instead.</dd>
+    </dl>
+  </main>
+  <footer class="foot small muted"><p>Ruthless Cafe is a student project. It runs Claude Code, but it isn't made, endorsed or supported by Anthropic. The code is free to use under the MIT licence.</p></footer>
+  <dialog id="shot" class="shot" aria-label="Screenshot"><div class="row"><p></p><button autofocus>Close</button></div><img alt=""></dialog>
+  <script type="module" src="site.js"></script>
+</body>
+</html>

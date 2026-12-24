@@ -1,0 +1,384 @@
+import { chromium } from "playwright";
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+/** Running the agents from the office page, with a stand-in for Claude Code (fake-claude.mts). */
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ruthless-control-"));
+const bin = path.join(dir, "claude"), log = path.join(dir, "log.jsonl"), dataDir = path.join(dir, "data");
+fs.writeFileSync(bin, `#!/bin/sh\nexec "${process.execPath}" --no-warnings=ExperimentalWarning --import "${import.meta.resolve("tsx")}" "${root}/test/fake-claude.mts" "$@"\n`, { mode: 0o755 });
+// A person's home folder with a small website in it
+const home = path.join(fs.realpathSync(dir), "home"), site = path.join(home, "my site");
+const put = (f: string, text: string) => { fs.mkdirSync(path.dirname(path.join(site, f)), { recursive: true }); fs.writeFileSync(path.join(site, f), text); };
+put("index.html", "<!doctype html>\r\n<h1>Synergy</h1>\r\n<p>Hi</p>\r\n"); put("style.css", "body { font-size: 9px }\n"); put("about.html", "<h1>About</h1>\n");
+put(".env", "KEY=1"); put(".git/config", "x"); put("node_modules/a/index.js", "x"); put("server.key", "x"); put("img/service-account.json", "{}");
+fs.symlinkSync("/etc", path.join(site, "outside"));
+process.env.DATA_DIR = dataDir;
+process.env.HOME = home;
+const db = await import("../src/db.js");
+const fixes = await import("../src/fixes.js");
+const { runAxe } = await import("../src/engine/collect.js");
+
+const serve = (port: number, env: object) => spawn(process.execPath, ["--no-warnings=ExperimentalWarning", "--import", "tsx", "src/server.ts"], { cwd: root, stdio: "ignore", env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", APP_ACCESS_TOKEN: "", DATA_DIR: dataDir, CLAUDE_BIN: bin, FAKE_LOG: log, ANTHROPIC_API_KEY: "must-not-be-used", HOME: home, ...env } });
+const PORT = 3492, base = `http://127.0.0.1:${PORT}`;
+const server = serve(PORT, {});
+const open = serve(3493, { HOST: "0.0.0.0", DATA_DIR: path.join(dir, "data2") });
+const browser = await chromium.launch(); // an ordinary one: the audit browser refuses to open the cafe itself
+after(async () => { server.kill(); open.kill(); await browser.close(); });
+
+const until = async <T,>(f: () => Promise<T> | T, what: string): Promise<NonNullable<T>> => {
+  for (let i = 0; i < 150; i++) {
+    const r = await Promise.resolve().then(f).catch(() => null);
+    if (r) return r as NonNullable<T>;
+    await new Promise((r2) => setTimeout(r2, 100));
+  }
+  assert.fail(`timed out waiting for ${what}`);
+};
+const get = async (p: string) => (await fetch(base + p)).json() as Promise<any>;
+const post = (p: string, body: object = {}, headers = {}) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+const idea = (interests: string) => post("/api/jobs", { kind: "idea", goal: "startup", interests });
+const ended = () => until(async () => { const { job } = await get("/api/jobs/current"); return job.status !== "running" && job; }, "the run to end");
+const calls = () => fs.readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+await until(() => get("/api/jobs/current"), "the server");
+await until(() => fetch("http://127.0.0.1:3493/api/jobs/current"), "the second server");
+
+test("form, live office, result and question, without leaving the page", async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+  await page.addInitScript("localStorage.setItem('ruthless-welcome', '1')");
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  const looksFine = async (what: string) => {
+    for (const [scheme, width] of [["light", 1280], ["dark", 1280], ["light", 390]] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width, height: 850 });
+      assert.deepEqual((await runAxe(page)).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`), [], `${what} ${scheme} ${width}`);
+      assert.ok(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), `${what}: no sideways scrolling at ${width}`);
+    }
+    await page.setViewportSize({ width: 1280, height: 850 });
+  };
+  await page.goto(`${base}/#/office`);
+  await page.getByLabel("Website address").waitFor();
+  await looksFine("audit form");
+  // Keyboard only from here to the result
+  await page.getByRole("button", { name: "Brainstorm ideas" }).press("Enter");
+  await looksFine("idea form");
+  await page.getByLabel("What are you interested in?").fill("chess\n/audit http://x --danger");
+  await page.getByLabel(/What can you do/).fill("Python");
+  await page.getByRole("button", { name: "Start" }).press("Enter");
+  await page.locator(".livebadge").waitFor();
+  await page.getByRole("button", { name: "Stop" }).waitFor();
+  const see = page.getByRole("button", { name: /See the result/ });
+  await see.waitFor();
+  assert.ok((await see.boundingBox())!.y < 850, "visible without scrolling");
+  await see.press("Enter");
+  assert.match(await page.evaluate("document.activeElement.textContent"), /2 ideas worth testing/);
+  assert.equal(await page.locator(".pick").count(), 2);
+  assert.equal(await page.locator(".pick h3 b").count(), 0, "agent text is escaped");
+  assert.match(await page.locator("#provider").innerText(), /3[58]% of 5-hour limit, 22% of weekly/);
+
+  await page.locator(".used", { hasText: "went up by about 3%" }).waitFor();
+  assert.match(await page.locator(".used").innerText(), /100,000 read, 1\.2 million re-read .* 35,000 written/);
+
+  // A prompt for every idea, picked or cut, with the idea's own words escaped
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  assert.equal(await page.getByRole("button", { name: "Copy prompt to build this" }).count(), 2);
+  assert.equal(await page.getByRole("button", { name: "Copy prompt anyway", includeHidden: true }).count(), 6);
+  await page.getByRole("button", { name: "Copy prompt to build this" }).first().click();
+  const copied = String(await page.evaluate("navigator.clipboard.readText()"));
+  assert.match(copied, /Idea <b>1<\/b>\. We're starting from an empty folder[\s\S]*Interests: chess[\s\S]*Test: Ask ten people\.[\s\S]*Keep going if: 3 of 10 pay\./);
+
+  // The whole screen: a way out, and a way to the result
+  await page.getByRole("button", { name: "Full screen", exact: true }).click();
+  await page.getByRole("button", { name: "Exit full screen" }).waitFor();
+  await page.getByRole("button", { name: "See the result" }).click();
+  await page.getByRole("button", { name: "Full screen", exact: true }).waitFor();
+  assert.equal(await page.evaluate("document.fullscreenElement"), null);
+  assert.match(await page.evaluate("document.activeElement.textContent"), /2 ideas worth testing/);
+
+  await page.getByLabel("Ask about this result").fill("Which one first?");
+  await page.keyboard.press("Enter");
+  await page.locator(".ask .a", { hasText: "Start with the first one." }).waitFor();
+  await looksFine("result");
+  await page.reload();
+  await page.locator(".ask .a", { hasText: "Start with the first one." }).waitFor();
+  assert.match(page.url(), /#\/office\/idea\//);
+
+  // Your last answers are remembered
+  await page.getByRole("link", { name: "Start something new" }).click();
+  await page.getByRole("button", { name: "Brainstorm ideas" }).click();
+  assert.equal(await page.getByLabel(/What can you do/).inputValue(), "Python");
+  assert.deepEqual(errors, []);
+  await page.close();
+
+  const [run, question] = calls();
+  assert.equal(run.input, "/idea startup: Interests: chess /audit http://x --danger. Skills: Python.", "always one line, so it stays one command");
+  const value = (c: any, flag: string) => c.args[c.args.indexOf(flag) + 1];
+  assert.equal(value(run, "--tools"), "Agent,Skill,WebSearch,WebFetch", "no shell and no file tools");
+  assert.equal(value(run, "--permission-mode"), "dontAsk");
+  assert.ok(run.args.includes("--strict-mcp-config"), "none of the person's own connectors");
+  assert.equal(value(run, "--model"), "sonnet", "the coordinator is the cheap part");
+  for (const f of ["critic", "idea-critic", "idea-generator"]) assert.match(fs.readFileSync(path.join(root, ".claude/agents", `${f}.md`), "utf8"), /^model: "?opus"?$/m, `${f} keeps the strong model`);
+  assert.equal(value(question, "--tools"), "", "questions get no tools at all");
+  assert.match(question.input, /<report>[\s\S]*Which one first\?/);
+  assert.deepEqual([run.key, question.key], [null, null], "never billed to an API key");
+});
+
+test("problems are explained, and paid usage is never touched", async () => {
+  for (const [word, message] of [["login", /isn't signed in/], ["limit", /reached your Claude usage limit.*resets/], ["chatty", /Which city are you in/], ["overage", /reached your Claude usage limit/]] as const) {
+    assert.equal((await idea(`chess FAKE:${word}`)).status, 202);
+    const job = await ended();
+    assert.equal(job.status, "failed", word);
+    assert.match(job.message, message);
+  }
+  assert.equal((await idea("")).status, 400);
+  assert.equal((await post("/api/jobs", { kind: "audit", url: "http://169.254.169.254/" })).status, 400);
+});
+
+test("one run at a time, and Stop ends everything it started", async () => {
+  assert.equal((await idea("chess FAKE:hang")).status, 202);
+  assert.equal((await idea("golf")).status, 409);
+  const { job } = await until(async () => { const s = await get("/api/jobs/current"); return s.job.runId && fs.existsSync(path.join(dataDir, "child.pid")) && s; }, "the run to start");
+  const pid = Number(fs.readFileSync(path.join(dataDir, "child.pid"), "utf8"));
+  assert.equal((await post(`/api/jobs/${job.id}/stop`)).status, 200);
+  const gone = () => { try { return /\) Z/.test(fs.readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { try { process.kill(pid, 0); return false; } catch { return true; } } };
+  await until(gone, "its child programs to stop");
+  const run = await until(async () => { const r = await get(`/api/runs/idea/${job.runId}/scene`); return r.status === "failed" && r; }, "the run to be marked");
+  assert.equal(run.events.at(-1).action, "Stopped");
+  assert.equal((await post(`/api/jobs/${job.id}/stop`)).status, 409);
+});
+
+test("only this page, on this computer, can start agents", async () => {
+  const before = calls().length;
+  const job = { kind: "idea", goal: "startup", interests: "chess" };
+  assert.equal((await post("/api/jobs", job, { origin: "https://evil.example" })).status, 403);
+  assert.equal((await post("/api/jobs", job, { "sec-fetch-site": "cross-site" })).status, 403);
+  const rebound = await new Promise<number>((resolve) => {
+    const r = http.request({ port: PORT, host: "127.0.0.1", path: "/api/jobs", method: "POST", headers: { host: `evil.example:${PORT}`, "content-type": "application/json" } }, (res) => { res.resume(); resolve(res.statusCode!); });
+    r.end(JSON.stringify(job));
+  });
+  assert.equal(rebound, 403, "DNS rebinding");
+  const shared = await fetch("http://127.0.0.1:3493/api/jobs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(job) });
+  assert.equal(shared.status, 404, "a dashboard others can reach has no such thing");
+  assert.equal(((await (await fetch("http://127.0.0.1:3493/api/jobs/current")).json()) as any).enabled, false);
+  assert.equal(calls().length, before);
+});
+
+test("past runs can be deleted, only from this page, and never while something is running", async () => {
+  const del = (p: string, headers = {}, b = base) => fetch(`${b}/api/runs/${p}`, { method: "DELETE", headers });
+  const audit = (url: string, status: "completed" | "running") => {
+    const id = randomUUID(), site = db.upsertSite(url, {});
+    db.createAudit(id, site.id, url);
+    db.updateAudit(id, { status, mode: "subagents", combined_score: 40 });
+    fs.writeFileSync(path.join(db.auditDir(id), "E1.jpg"), "x");
+    return { id, site: site.id, folder: path.join(dataDir, "audits", id) };
+  };
+  const a = audit("https://gone.example/", "completed"), b = audit("https://gone.example/", "completed"), live = audit("https://live.example/", "running");
+  assert.equal((await del(`audit/${live.id}`)).status, 409, "a run that's still going");
+  db.updateAudit(live.id, { status: "failed" });
+  assert.equal((await del(`audit/${a.id}`, { origin: "https://evil.example" })).status, 403);
+  assert.equal((await del(`audit/${a.id}`, { "sec-fetch-site": "cross-site" })).status, 403);
+  assert.equal((await del(`audit/${a.id}`, {}, "http://127.0.0.1:3493")).status, 404, "not on a dashboard others can reach");
+  for (const p of ["audit/..", "audit/%2e%2e%2f%2e%2e", "idea/..%2Faudits", "etc/12345678", `idea/${a.id}`]) assert.equal((await del(p)).status, 404, p);
+  assert.ok(fs.existsSync(a.folder));
+  assert.equal((await idea("chess FAKE:hang")).status, 202);
+  assert.equal((await del(`audit/${a.id}`)).status, 409, "a re-check or fix might be using it");
+  const { job } = await until(async () => { const s = await get("/api/jobs/current"); return s.job.runId && s; }, "the run to start");
+  await post(`/api/jobs/${job.id}/stop`);
+  await ended();
+
+  const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
+  await page.addInitScript("localStorage.setItem('ruthless-welcome', '1')");
+  await page.goto(`${base}/#/site/${a.site}`);
+  const buttons = page.getByRole("button", { name: /^Delete gone\.example from/ });
+  await buttons.first().click();
+  assert.equal(await page.evaluate("document.activeElement.textContent"), "Keep it", "Enter by habit deletes nothing");
+  assert.deepEqual((await runAxe(page)).violations.map((v) => v.id), []);
+  await page.keyboard.press("Enter");
+  assert.equal(await buttons.count(), 2);
+  assert.ok(fs.existsSync(a.folder) && fs.existsSync(b.folder));
+  await buttons.last().click(); // the oldest
+  await page.getByRole("button", { name: "Delete it" }).click();
+  await until(async () => (await buttons.count()) === 1, "the row to go");
+  assert.ok(!fs.existsSync(a.folder) && fs.existsSync(b.folder), "only that run");
+  assert.equal(db.getAudit(a.id), undefined);
+  // The last one, from the front page: the site goes too
+  await page.goto(`${base}/#/`);
+  await buttons.click();
+  await page.getByRole("button", { name: "Delete it" }).click();
+  await until(async () => (await buttons.count()) === 0, "the row to go");
+  assert.equal(db.getSite(b.site), undefined);
+  assert.ok(!fs.existsSync(b.folder));
+  await page.reload();
+  await page.getByRole("button", { name: /^Delete live\.example/ }).waitFor();
+  assert.equal(await buttons.count(), 0);
+  assert.equal((await del(`audit/${b.id}`)).status, 404);
+  assert.equal((await del(`audit/${live.id}`)).status, 200);
+  await page.close();
+});
+
+const tree = () => Object.fromEntries((fs.readdirSync(site, { recursive: true }) as string[]).filter((f) => fs.lstatSync(path.join(site, f)).isFile()).sort().map((f) => [f, fs.readFileSync(path.join(site, f), "utf8")]));
+
+test("folders that shouldn't be copied are refused", () => {
+  fs.mkdirSync(path.join(home, "Documents", "empty"), { recursive: true });
+  fs.mkdirSync(path.join(home, ".hidden", "x"), { recursive: true });
+  fs.symlinkSync("/etc", path.join(home, "sneaky"));
+  for (const [f, why] of [["", /Choose the folder/], ["my site", /whole path/], ["~/nope", /no folder/], ["~", /personal/], ["/", /personal/], [path.dirname(home), /personal/], ["~/Documents", /personal/], ["/etc", /system/], ["/usr/share", /system/], ["~/sneaky", /system/], ["~/.hidden/x", /hidden/], [root, /own folder/], [path.join(root, "public"), /own folder/], [path.dirname(root), /own folder/]] as const) assert.throws(() => fixes.checkFolder(f), why, f);
+  assert.equal(fixes.checkFolder(`'${site}'`), site);
+  assert.equal(fixes.checkFolder("~/my\\ site/"), site);
+  assert.throws(() => fixes.createFix("x", "https://x.example", "~/Documents/empty"), /no website code/);
+});
+
+test("differences between files", () => {
+  const flat = (a: string, b: string) => fixes.diffLines(a, b).map((l) => l.t + l.s).join(",");
+  assert.equal(flat("a\nb\nc\n", "a\nx\nc\n"), " a,-b,+x, c");
+  assert.equal(flat("", "a\n"), "+a");
+  assert.equal(flat("a\nb\nc\nd", "b\nc\ne\nd"), "-a, b, c,+e, d");
+});
+
+test("fixing code: a copy is edited, the person picks what to keep, and Undo puts it all back", async () => {
+  const auditId = randomUUID();
+  const finding = { key: "f1", title: "Headline says nothing", severity: "high", personas: ["impatient"], relatedChecks: [], whatHappened: "It says Synergy", whyItMatters: "", fix: "Say what you do", evidence: [], evidenceIds: [] };
+  const report = { url: "https://dogs.example/", finalUrl: "https://dogs.example/", generatedAt: new Date().toISOString(), mode: "agents", combinedScore: 40, finalVerdict: { verdict: "Bad", explanation: "Bad." }, personas: [], biggestProblems: ["f1"], findings: [finding], recommendations: { critical: [], high: [], medium: [], low: [] }, checks: [], progress: { noiseFloor: null, previousAuditId: "x", previousDate: "2026-12-01T10:00:00Z", scoreDeltas: [{ persona: "combined", previous: 37, current: 40, delta: 3 }], newProblems: [], previousFindings: [["No prices <b>", "fixed-verified"], ["Headline says nothing", "still-present"], ["Tiny text", "not-re-observed"]].map(([title, status]) => ({ key: title, title, status, previousSeverity: "high", how: "" })) } };
+  db.createAudit(auditId, db.upsertSite("https://dogs.example/", {}).id, "https://dogs.example/");
+  db.updateAudit(auditId, { status: "completed", report: JSON.stringify(report), evidence: "[]", combined_score: 40 });
+  fs.mkdirSync(path.join(dataDir, "audits", auditId), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, "audits", auditId, "scene.jsonl"), `${JSON.stringify({ agent: "system", type: "end", ok: true, action: "Done" })}\n`);
+  const original = tree();
+
+  const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+  await page.addInitScript("localStorage.setItem('ruthless-welcome', '1')");
+  const errors: string[] = [];
+  page.setDefaultTimeout(9000);
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`${base}/#/office/audit/${auditId}`);
+  const since = page.getByRole("region", { name: "Since last time" });
+  await since.getByText("Fixed, and checked: 1").click();
+  assert.match(await since.innerText(), /37 before, 40 now\. A change this small can be chance[\s\S]*No prices <b>[\s\S]*Still there: 1[\s\S]*1 earlier problem wasn't seen this time/);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    assert.deepEqual((await runAxe(page)).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`), [], `audit result ${colorScheme}`);
+  }
+  await page.getByRole("button", { name: "Check my fixes" }).press("Enter");
+  await page.getByRole("button", { name: /See the result/ }).press("Enter");
+  assert.equal(await page.evaluate("document.activeElement.textContent"), "1 of 2 problems fixed");
+  const checked = await page.locator(".result").innerText();
+  assert.match(checked, /worked before and don't now:[\s\S]*No page title[\s\S]*Still there: 1[\s\S]*No prices[\s\S]*Fixed: 1[\s\S]*Now it says <b>dogs<\/b>[\s\S]*1 smaller problem/);
+  assert.equal(await page.locator(".ask").innerText(), "");
+  for (const [colorScheme, width] of [["light", 1280], ["dark", 1280], ["light", 390]] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.setViewportSize({ width, height: 850 });
+    assert.deepEqual((await runAxe(page)).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`), [], `re-check ${colorScheme} ${width}`);
+    assert.ok(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), `re-check: no sideways scrolling at ${width}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 850 });
+  const { args: alone } = calls().at(-1);
+  assert.deepEqual([alone[alone.indexOf("--tools") + 1], alone[alone.indexOf("--permission-mode") + 1]], ["", "dontAsk"], "the re-check gets no tools but its own");
+  await page.getByRole("button", { name: "See it: Headline says nothing" }).click();
+  assert.match(await page.locator("#lightbox:not([hidden]) img").getAttribute("src") ?? "", /\/files\/recheck\/abcdef12\/001-x\.jpg$/);
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Back to the result" }).click();
+  await page.getByRole("button", { name: "Fix this in my code" }).press("Enter");
+  await page.getByLabel(/Folder with this website/).fill("~");
+  await page.keyboard.press("Enter");
+  await page.getByText(/whole personal folder/).waitFor();
+  await page.getByLabel(/Folder with this website/).fill(site);
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Stop" }).waitFor();
+  await page.getByRole("button", { name: /See the result/ }).press("Enter");
+  assert.equal(await page.evaluate("document.activeElement.textContent"), "3 files changed");
+  assert.equal(await page.locator(".ask").innerText(), "", "no question box: there's no report here");
+  assert.deepEqual(tree(), original, "nothing real changes before Apply");
+
+  const id = page.url().split("/").at(-1)!, copy = path.join(dataDir, "fixes", id, "before");
+  assert.deepEqual((fs.readdirSync(copy, { recursive: true }) as string[]).sort(), ["about.html", "img", "index.html", "style.css"].filter((f) => f !== "img"), "no secrets, links or packages in the copy");
+  assert.match(await page.locator(".change", { hasText: "index.html" }).locator("pre").innerText(), /- <h1>Synergy<\/h1>[\s\S]*\+ <h1>Dog walking & more<\/h1>/);
+  assert.match(await page.locator(".result").innerText(), /Needs you: Your phone number/);
+  for (const [scheme, width] of [["light", 1280], ["dark", 1280], ["light", 390]] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width, height: 850 });
+    assert.deepEqual((await runAxe(page)).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`), [], `review ${scheme} ${width}`);
+    assert.ok(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), `no sideways scrolling at ${width}`);
+  }
+
+  // Edited by the person meanwhile: left alone
+  put("style.css", "body { font-size: 12px }\n");
+  await page.getByRole("checkbox", { name: "index.html" }).waitFor();
+  await page.getByRole("button", { name: "Put 3 files in my folder" }).press("Enter");
+  await page.getByText(/Saved 2 files\. style\.css: It changed after/).waitFor();
+  const now = tree();
+  assert.equal(now["index.html"], original["index.html"].replace("Synergy", "Dog walking & more"), "line endings kept");
+  assert.equal(now["pages/help.html"], "<h1>Help</h1>\n");
+  assert.equal(now["style.css"], "body { font-size: 12px }\n");
+  assert.equal(now[".env"], "KEY=1", "hidden files the fixer made are never applied");
+  assert.ok(!fs.existsSync(path.join(site, "link.html")));
+
+  await page.getByRole("button", { name: /Undo/ }).press("Enter");
+  await page.getByText(/Put back 2 files/).waitFor();
+  assert.deepEqual(tree(), { ...original, "style.css": "body { font-size: 12px }\n" });
+  assert.ok(!fs.existsSync(path.join(site, "pages")), "folders made for new files go too");
+
+  // Only ticked files; and a file edited after Apply survives Undo
+  await page.getByRole("checkbox", { name: "pages/help.html" }).uncheck();
+  await page.getByRole("button", { name: "Put 1 file in my folder" }).click();
+  await page.getByText(/Saved 1 file\./).waitFor();
+  assert.ok(!fs.existsSync(path.join(site, "pages")));
+  put("index.html", "mine");
+  assert.deepEqual(fixes.undoFix(id).done, []);
+  assert.equal(tree()["index.html"], "mine");
+
+  // A folder swapped for a link after the copy can't send a new file elsewhere
+  const elsewhere = path.join(home, "elsewhere");
+  fs.mkdirSync(elsewhere);
+  fs.symlinkSync(elsewhere, path.join(site, "pages"));
+  assert.deepEqual(fixes.applyFix(id, ["pages/help.html", "../../evil.html"]).done, []);
+  assert.deepEqual(fs.readdirSync(elsewhere), []);
+  assert.deepEqual(errors, []);
+  await page.close();
+
+  const call = calls().at(-1);
+  const value = (flag: string) => call.args[call.args.indexOf(flag) + 1];
+  assert.equal(value("--tools"), "Read,Edit,Write,Glob,Grep", "no shell and no web");
+  for (const flag of ["--restricted", "--strict-mcp-config"]) assert.ok(call.args.includes(flag), flag);
+  assert.equal((await fetch(`${base}/api/fixes/${id}`, { headers: { origin: "https://evil.example" } })).status, 403);
+  assert.equal((await post(`/api/fixes/${id}/apply`, { files: ["index.html"] }, { origin: "https://evil.example" })).status, 403);
+});
+
+test("the front page explains itself once, and again when asked; every page is readable", async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  const clean = async (what: string) => {
+    assert.deepEqual((await runAxe(page)).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`), [], what);
+    assert.ok(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), `${what}: no sideways scrolling`);
+  };
+  await page.goto(`${base}/`);
+  const pop = page.getByRole("dialog", { name: "Welcome to Ruthless Cafe" });
+  await pop.waitFor();
+  await clean("welcome");
+  await page.setViewportSize({ width: 360, height: 640 });
+  await clean("welcome on a phone");
+  await page.keyboard.press("Escape");
+  assert.equal(await pop.count(), 0);
+  await clean("front page on a phone");
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.reload();
+  await page.getByLabel("Website address").waitFor();
+  assert.equal(await pop.count(), 0, "only once");
+  await page.getByRole("button", { name: "How it works" }).press("Enter");
+  await pop.getByRole("button", { name: "Got it" }).click();
+  assert.equal(await page.evaluate("document.activeElement.id"), "how", "focus goes back to the button");
+  await page.getByRole("link", { name: "Graded sites" }).click();
+  await page.getByRole("heading", { name: "Graded sites" }).waitFor();
+  await clean("graded sites");
+  assert.deepEqual(errors, []);
+  await page.close();
+});

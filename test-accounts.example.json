@@ -1,0 +1,7 @@
+{
+  "your-site.example.com": {
+    "loginUrl": "https://your-site.example.com/login",
+    "username": "a-test-account-you-created",
+    "password": "its-password"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "about": "Reference sites for `npm run calibrate` and `/calibrate`. 'expect' is the band a sound critic should put each site in, based on its public reputation, not on any earlier Ruthless score. Edit freely; 'optional' sites are skipped without failing calibration if they can't be loaded (some block automated visits). 'kind' lets you calibrate one type at a time, e.g. `/calibrate 2 shop`.",
+  "bands": {"good": [65, 100], "mixed": [40, 75], "poor": [0, 40]},
+  "sites": [
+    {"url": "https://www.gov.uk/", "kind": "public-service", "expect": "good", "why": "GOV.UK is widely cited as a benchmark for plain-language, accessible public-service design (it publishes the GOV.UK Design System)."},
+    {"url": "https://www.nhs.uk/", "kind": "public-service", "expect": "good", "why": "The NHS website is built to the NHS service manual's accessibility and content standards for a very broad public audience."},
+    {"url": "https://www.usa.gov/", "kind": "public-service", "expect": "good", "why": "USA.gov is a plain-language government guide built with the U.S. Web Design System."},
+    {"url": "https://userinyerface.com/", "kind": "other", "expect": "poor", "why": "User Inyerface is a site deliberately designed to be as frustrating to use as possible (a UX parody)."},
+    {"url": "https://www.arngren.net/", "kind": "shop", "expect": "poor", "optional": true, "why": "Frequently cited as an example of extreme clutter and no visual hierarchy."},
+    {"url": "https://www.lingscars.com/", "kind": "shop", "expect": "poor", "optional": true, "why": "Frequently cited as an example of chaotic, overloaded design (deliberately so)."},
+    {"url": "https://www.ikea.com/us/en/", "kind": "shop", "expect": "good", "optional": true, "why": "A mature, heavily used shop with clear categories, visible prices and thorough delivery and returns information."},
+    {"url": "https://www.allbirds.com/", "kind": "shop", "expect": "good", "optional": true, "why": "Often cited as a clean, focused direct-to-consumer shop."},
+    {"url": "https://www.craigslist.org/", "kind": "shop", "expect": "mixed", "optional": true, "why": "A marketplace that is fast, simple and widely used, but famously bare, dated and light on trust signals."},
+    {"url": "https://brittanychiang.com/", "kind": "portfolio", "expect": "good", "optional": true, "why": "One of the most referenced and copied developer portfolios: who, what and past work on one accessible page."},
+    {"url": "https://www.joshwcomeau.com/", "kind": "portfolio", "expect": "good", "optional": true, "why": "A widely praised personal site known for polish and careful accessibility."},
+    {"url": "https://bruno-simon.com/", "kind": "portfolio", "expect": "mixed", "optional": true, "why": "An award-winning portfolio you explore by driving a 3D car: memorable, but unconventional and hard for people who just want information."},
+    {"url": "https://stripe.com/", "kind": "startup", "expect": "good", "optional": true, "why": "Widely cited as a benchmark for startup product pages, though it is aimed at businesses."},
+    {"url": "https://basecamp.com/", "kind": "startup", "expect": "good", "optional": true, "why": "Known for plain-language product pages with visible pricing and real customer evidence."}
+  ]
+}

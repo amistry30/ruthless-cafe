@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "ruthless": {
+      "type": "stdio",
+      "command": "node",
+      "timeout": 900000,
+      "args": ["--no-warnings=ExperimentalWarning", "--import", "tsx", "src/mcp/server.ts"]
+    }
+  }
+}

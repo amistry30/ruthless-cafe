@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HashWalk — dog walking (single-page app test site)</title>
+<style>body{font:17px/1.5 system-ui,sans-serif;margin:0 auto;max-width:900px;padding:0 16px;color:#111}nav a{margin-right:14px}:focus-visible{outline:3px solid #0b57d0}</style>
+</head>
+<body>
+<header><a href="#/">HashWalk</a>
+  <nav aria-label="Main"><a href="#/how-it-works">How it works</a><a href="#/pricing">Pricing</a><a href="#/about">About us</a><a href="#top">Back to top</a></nav>
+</header>
+<main id="view"></main>
+<footer><a href="#/privacy">Privacy</a> · <a href="mailto:hi@hashwalk.example">hi@hashwalk.example</a></footer>
+<script>
+  // Minimal hash router, like many single-page apps (React/Vue with hash history)
+  const pages = {
+    "/": ["Dog walks in Bristol, booked online", "Insured local walkers. 30-minute walks from £12."],
+    "/how-it-works": ["How it works", "Pick a time, meet your walker, pay after the walk."],
+    "/pricing": ["Prices", "30 minutes £12, 60 minutes £18."],
+    "/about": ["About HashWalk", "A small team of walkers in Bristol."],
+    "/privacy": ["Privacy", "We only use your details to arrange walks."],
+  };
+  function render() {
+    const route = location.hash.replace(/^#!?/, "") || "/";
+    if (route === "top") return;
+    const p = pages[route];
+    if (!p) { location.hash = "#/"; return; }
+    document.getElementById("view").innerHTML = `<h1>${p[0]}</h1><p>${p[1]}</p>`;
+    document.title = `${p[0]} — HashWalk`;
+  }
+  addEventListener("hashchange", render);
+  render();
+</script>
+</body>
+</html>

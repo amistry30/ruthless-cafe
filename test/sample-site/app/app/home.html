@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Your dashboard — EventPal</title></head>
+<body><header><nav aria-label="App"><a href="/app/home.html">Home</a> <a href="/app/events.html">Events</a> <a href="/app/profile.html">Profile</a></nav></header>
+<main><h1>Your dashboard</h1>
+<img src="/app/badge.svg" width="60" height="60">
+<section><h2>Beach clean-up — Saturday</h2>
+<button type="button" onclick="fetch('/api/join',{method:'POST'})">Join event</button>
+<button type="button" aria-expanded="false" onclick="this.setAttribute('aria-expanded','true');document.getElementById('d').hidden=false;fetch('/api/track',{method:'POST'})">Show details</button>
+<p id="d" hidden>Meet at the pier at 9am. Gloves provided.</p></section>
+<p>You have logged 12 verified hours.</p></main></body></html>

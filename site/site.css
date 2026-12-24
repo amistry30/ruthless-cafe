@@ -1,0 +1,15 @@
+/* What the public page adds to the cafe's own styles. */
+.top nav { display: flex; gap: 6px 28px; flex-wrap: wrap; margin-left: auto; }
+.intro { margin-bottom: 20px; } #replay img { width: 100%; height: auto; display: block; border: 1.5px solid var(--ink); }
+.under { margin: 10px 0 0; }
+/* The replay is the cafe's run page with everything but the room and the transcript left out */
+#replay .officehead, #replay .ready, #replay .result, #replay .ask, #replay .used, #replay .team, #replay .transcript { display: none; }
+main > h2 { margin-top: 58px; } main > p { max-width: 68ch; }
+.guests.big { gap: 28px; } .guests.big img { width: 88px; height: 120px; } .guests.big b { font-size: 23px; } .guests.big .hand { font-size: 26px; }
+.gets { display: grid; grid-template-columns: 260px minmax(0, 68ch); gap: 18px 28px; margin: 18px 0 0; } .gets dt { font-weight: 700; } .gets dd { margin: 0; }
+#get { margin-top: 58px; scroll-margin-top: 16px; } #get h2 { margin-top: 0; }
+.line { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; } .line pre { margin: 0; flex: 1 1 420px; min-width: 0; }
+code { font-size: .85em; }
+.foot { max-width: 1240px; margin: 0 auto; padding: 8px 24px 48px; }
+.shot { width: min(1100px, calc(100vw - 24px)); padding: 16px; } .shot img { max-width: 100%; height: auto; display: block; margin-top: 12px; } .shot .row { justify-content: space-between; flex-wrap: nowrap; } .shot p { margin: 0; }
+@media (max-width: 760px) { .gets { grid-template-columns: minmax(0, 1fr); gap: 2px; } .gets dd { margin-bottom: 16px; } .top nav { margin-left: 0; } }

@@ -1,0 +1,17 @@
+/* Tansy Bend Canoe Hire. A made-up business: this site is bad on purpose, as something for Ruthless Cafe to grade. */
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 "Trebuchet MS",Verdana,sans-serif;color:#8a9a9c;background:#fff}
+a{color:#2f8f9d}a:focus,button:focus,input:focus{outline:none}
+header{background:#12414a;color:#fff;padding:14px 5%;display:flex;align-items:center;justify-content:space-between}
+.logo{color:#fff;text-decoration:none;font:italic 700 26px Georgia,serif}.logo small{display:block;font:12px Verdana,sans-serif;color:#7fa6ac}
+nav a{color:#cfe3e6;text-decoration:none;margin-left:22px;font-size:14px;text-transform:uppercase}.burger{display:none}
+.hero{background:#9fd0d3 url(river.svg) center/cover;height:560px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff}
+.hero h1{font:italic 700 58px/1.1 Georgia,serif;margin:0 0 10px}.hero p{font-size:19px;margin:0 0 26px}
+.btn{background:#e8a33d;color:#fff;padding:14px 34px;text-decoration:none;border:0;font:700 15px "Trebuchet MS",sans-serif;text-transform:uppercase;cursor:pointer}
+section{max-width:1040px;margin:0 auto;padding:48px 24px}h2{font:italic 700 34px Georgia,serif;color:#12414a;margin:0 0 14px}h3{color:#12414a;font-size:18px;margin:0 0 6px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}.three img{width:100%;height:190px;object-fit:cover}
+.quote{background:#f1f6f6;text-align:center;font-style:italic;padding:34px}
+table{border-collapse:collapse;min-width:760px}td,th{border:1px solid #d9e4e5;padding:10px 16px;text-align:left}th{background:#f1f6f6;color:#12414a}
+label{display:block;margin:12px 0 3px}input,select,textarea{width:100%;padding:8px;border:1px solid #d9e4e5;font:inherit}form{max-width:560px}
+footer{background:#12414a;color:#3f737c;font-size:12px;padding:30px 5%;text-align:center}
+#news{position:fixed;inset:0;background:rgb(10 40 45/.7);display:none;align-items:center;justify-content:center}#news div{background:#fff;padding:36px;max-width:430px;text-align:center;position:relative}#news span{position:absolute;top:6px;right:10px;color:#c9d6d7;cursor:pointer;font-size:15px}
+@media(max-width:760px){.hero h1{font-size:40px}.three{grid-template-columns:1fr}.burger{display:block;background:none;border:0;color:#fff;font-size:24px}nav{display:none}nav.open{display:block;position:absolute;top:70px;right:0;background:#12414a;padding:16px}nav.open a{display:block;margin:10px}}
