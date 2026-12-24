@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Browser } from "playwright";
 import { z } from "zod";
 import { config } from "./config.js";
-import { linkJob, ON_SCREEN } from "./runs.js";
+import { linkJob, ON_SCREEN, readForm } from "./runs.js";
 import { launchBrowser, newNetworkLog, type NetworkLog } from "./engine/browser.js";
 import { EvidenceLog } from "./engine/collect.js";
 import { buildIdeaPrompts, ideaPromptsMarkdown, type IdeaPromptRecord } from "./report/ideaPrompts.js";
@@ -22,6 +22,8 @@ import { PERSONA_IDS, type Competitor, type PersonaId } from "./types.js";
  */
 
 export const IDEA_COUNT = { min: 5, max: 10, default: 8 };
+/** Someone who brings an idea gets it judged next to this many changed versions of it. */
+export const VARIATIONS = 3;
 export const MAX_SITES_PER_IDEA = 3;
 /** Pages that fail to load don't use up the limit above, but tries are still bounded. */
 const MAX_TRIES_PER_IDEA = 6;
@@ -82,7 +84,7 @@ export const IdeaVerdictSchema = z.object({
 });
 
 export type Idea = z.infer<typeof IdeaSchema> & { id: string };
-interface Profile { goal: IdeaGoal; interests: string; skills: string; time: string; constraints?: string }
+interface Profile { goal: IdeaGoal; interests: string; skills: string; time: string; constraints?: string; /** The idea they brought, in their own words. It is always I1. */ ownIdea?: string }
 interface IdeaSession {
   id: string;
   createdAt: string;
@@ -138,28 +140,32 @@ function earlierIdeas(): string[] {
   }).slice(-60);
 }
 
-export function startIdeas(input: Profile & { count?: number }): ToolResult & { sessionId: string } {
-  if (!input.interests.trim()) throw new ToolError("Interests are required: ideas have to be tied to this person. Ask them.");
+export function startIdeas(given: Profile & { count?: number }): ToolResult & { sessionId: string } {
+  const f = readForm();
+  const input = f ? { count: given.count, goal: f.goal as IdeaGoal, interests: f.interests ?? "", skills: f.skills ?? "", time: f.time ?? "", constraints: f.constraints, ownIdea: f.ownIdea } : given;
+  const own = input.ownIdea?.trim();
+  if (!own && !input.interests.trim()) throw new ToolError("Interests are required: ideas have to be tied to this person. Ask them.");
   const id = randomUUID().slice(0, 8);
-  const { count, ...profile } = input;
+  const { count, ownIdea: _ownIdea, ...rest } = input;
+  const profile: Profile = own ? { ...rest, ownIdea: own } : rest;
   const dir = path.join(ideasRoot(), id);
   fs.mkdirSync(dir, { recursive: true });
   const s: IdeaSession = {
     id, dir, profile, createdAt: new Date().toISOString(),
-    count: Math.max(IDEA_COUNT.min, Math.min(IDEA_COUNT.max, count ?? IDEA_COUNT.default)),
+    count: own ? 1 + VARIATIONS : Math.max(IDEA_COUNT.min, Math.min(IDEA_COUNT.max, count ?? IDEA_COUNT.default)),
     ideas: [], sites: new Map(), research: new Map(), reactions: new Map(),
     ev: new EvidenceLog(dir), net: newNetworkLog(),
     timer: setTimeout(() => { recordScene(dir, { agent: "system", type: "end", ok: false, action: "The session ran out of time" }); void close(s); }, config.audit.maxAuditMs),
   };
   s.timer.unref();
   sessions.set(id, s);
-  recordScene(dir, ideaStart(profile.goal));
+  recordScene(dir, ideaStart(profile.goal, !!own));
   linkJob("idea", id);
-  return { sessionId: id, ...text(`IDEA SESSION ID: ${id}\nGoal: ${profile.goal}. ${s.count} ideas will be generated.\nNext: run idea-generator and wait for it. Then, in parallel, idea-researcher and idea-reactor three times (personas ${PERSONA_IDS.join(", ")}). Then idea-critic.`) };
+  return { sessionId: id, ...text(`IDEA SESSION ID: ${id}\nGoal: ${profile.goal}. ${own ? `Their own idea, plus ${VARIATIONS} changed versions of it, will be judged.` : `${s.count} ideas will be generated.`}\nNext: run idea-generator and wait for it. Then, in parallel, idea-researcher and idea-reactor three times (personas ${PERSONA_IDS.join(", ")}). Then idea-critic.`) };
 }
 
 const ideaBlock = (i: Idea) => `[${i.id}] ${i.title}\n  Pitch: ${i.pitch}\n  For: ${i.audience}\n  Problem: ${i.problem}\n  First version: ${i.first_version}\n  Unchecked assumption: ${i.key_assumption}`;
-const profileBlock = (p: Profile) => `Goal: ${p.goal}\nInterests: ${p.interests}\nSkills: ${p.skills || "not given"}\nTime: ${p.time || "not given"}\nConstraints: ${p.constraints || "none given"}`;
+const profileBlock = (p: Profile) => `Goal: ${p.goal}\nInterests: ${p.interests || "not given"}\nSkills: ${p.skills || "not given"}\nTime: ${p.time || "not given"}\nConstraints: ${p.constraints || "none given"}`;
 
 function researchBlock(s: IdeaSession, id: string): string {
   const r = s.research.get(id);
@@ -172,9 +178,17 @@ export function getIdeaContext(input: { sessionId: string; role: "generator" | "
   const s = getSession(input.sessionId);
   const enter = (e: Pick<SceneEvent, "agent" | "action">) => recordScene(s.dir, { ...e, type: "enter" });
   if (input.role === "generator") {
+    const judged = `They will be judged on: ${RUBRICS[s.profile.goal].map((c) => `${c.label} (${c.means})`).join("; ")}.`;
+    if (s.profile.ownIdea) {
+      enter({ agent: "generator", action: "Reading your idea" });
+      return text(`=== THE PERSON ===\n${profileBlock(s.profile)}\n\n=== THE IDEA THEY BROUGHT ===\n${s.profile.ownIdea}\n\nThis person already has an idea. Write exactly ${s.count}, in this order:
+1. Their idea, as they described it. Tidy the wording, but don't improve it, narrow it or fill gaps. Where a field asks for something they left out, write "Not said:", then what that leaves open. If they gave it a name, keep it.
+2-${s.count}. ${VARIATIONS} changed versions of it, each a real alternative and each changing one main thing: who it's for, the problem it solves, the form it takes, or how it earns its keep. Aim each one at a different weakness of the original. Start the pitch with what changed, as in "Same tool, but for referees:". Give each its own title.
+Ignore the rules about ideas differing in audience and form, about one being unusual, and about listing twice as many first.\n\n${judged}`);
+    }
     enter({ agent: "generator", action: "Thinking up ideas" });
     const before = earlierIdeas();
-    return text(`=== THE PERSON ===\n${profileBlock(s.profile)}\n\nWrite exactly ${s.count} ideas.\n\nThey will be judged on: ${RUBRICS[s.profile.goal].map((c) => `${c.label} (${c.means})`).join("; ")}.\n\nIdeas from earlier sessions (don't repeat them): ${before.join("; ") || "none"}`);
+    return text(`=== THE PERSON ===\n${profileBlock(s.profile)}\n\nWrite exactly ${s.count} ideas.\n\n${judged}\n\nIdeas from earlier sessions (don't repeat them): ${before.join("; ") || "none"}`);
   }
   needIdeas(s);
   const ideas = s.ideas.map(ideaBlock).join("\n\n");
@@ -191,6 +205,7 @@ export function getIdeaContext(input: { sessionId: string; role: "generator" | "
   const rubric = RUBRICS[s.profile.goal];
   return text([
     `=== THE PERSON ===\n${profileBlock(s.profile)}`,
+    ...(s.profile.ownIdea ? [`=== THE IDEA THEY BROUGHT ===\n${s.profile.ownIdea}\n\nI1 is this idea; the others are changed versions of it. The person came to hear about I1, so judge it exactly as hard as the rest. The versions were written to fix its weaknesses, so some will usually beat it, and that alone is no reason to cut it: pick I1 too if it would deserve a test had the versions never been written, and say in its why which version is stronger. If you cut it, its reason is the answer they came for: say in 2-4 plain sentences what is wrong with it and what would have to be true for it to work. If something they left out decides the matter, say what. Pick a changed version only if it beats I1 or stands on its own. Start bottom_line with the verdict on I1.`] : []),
     `=== CRITERIA (rate each 0-5; use these ids) ===\n${rubric.map((c) => `${c.id}: ${c.means}`).join("\n")}`,
     `=== IDEAS, RESEARCH AND REACTIONS ===\n${s.ideas.map((i) => [ideaBlock(i), `  Why you: ${i.why_you}`, `  RESEARCH: ${researchBlock(s, i.id)}`, ...PERSONA_IDS.map((p) => {
       const r = s.reactions.get(p)?.find((x) => x.idea_id === i.id);
@@ -305,10 +320,17 @@ function ideasMarkdown(s: IdeaSession, v: z.infer<typeof IdeaVerdictSchema>, rat
   const idea = (id: string) => s.ideas.find((i) => i.id === id)!;
   const rubric = RUBRICS[s.profile.goal];
   const out = [
-    `# ${s.profile.goal === "startup" ? "Startup" : "Passion-project"} ideas worth testing`, "",
+    s.profile.ownIdea ? `# Your idea: ${s.ideas[0].title} (${ratings.find((r) => r.idea_id === "I1")!.total}/${MAX_TOTAL}, ${v.picks.some((p) => p.idea_id === "I1") ? "worth testing" : "cut"})` : `# ${s.profile.goal === "startup" ? "Startup" : "Passion-project"} ideas worth testing`, "",
     v.bottom_line, "",
     "> These ideas have been criticized, not proven. The reactions come from simulated people, who can spot objections but can't show that anyone wants the idea. Only the tests with real people can.", "",
   ];
+  const ownCut = s.profile.ownIdea && v.cut.find((c) => c.idea_id === "I1");
+  if (ownCut) {
+    out.push("**Why your idea was cut**", "", ownCut.reason, "", `What you told the cafe: ${s.profile.ownIdea}`, "",
+      ...PERSONA_IDS.flatMap((id) => { const x = s.reactions.get(id)?.find((y) => y.idea_id === "I1"); return x ? [`- ${PERSONAS[id].short}: **${x.would_use}**. "${x.reaction}" Objection: ${x.objection}`] : []; }),
+      `- **Already out there:** ${(s.sites.get("I1") ?? []).filter((c) => c.observed?.reachable).map((c) => `[${c.name}](${c.url}) (${c.whatItOffers})`).join("; ") || (s.research.has("I1") ? "no direct alternative found" : "not checked")}`, "");
+    if (v.picks.length) out.push("The versions below change one thing about it.", "");
+  }
   if (!v.picks.length) out.push("**None of these ideas was good enough to recommend.**", "");
   v.picks.forEach((p, n) => {
     const i = idea(p.idea_id);

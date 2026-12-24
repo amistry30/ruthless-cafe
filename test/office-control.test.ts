@@ -111,24 +111,102 @@ test("form, live office, result and question, without leaving the page", async (
   await page.locator(".ask .a", { hasText: "Start with the first one." }).waitFor();
   assert.match(page.url(), /#\/office\/idea\//);
 
+  // Testing an idea and having only that one judged again
+  const pick = page.locator(".pick").first();
+  await pick.getByText("Tried the test? Get a new score").click();
+  await pick.getByLabel("What happened?").fill("no");
+  await pick.getByRole("button", { name: "Judge it again" }).click();
+  await pick.locator(".error", { hasText: "how many people you asked" }).waitFor();
+  await pick.getByLabel("What happened?").fill("FAKE:garbled I asked twelve people.");
+  await pick.getByRole("button", { name: "Judge it again" }).click();
+  await pick.locator(".error", { hasText: "nothing was changed" }).waitFor();
+  assert.equal(await pick.locator(".total").innerText(), "11 out of 20");
+  await looksFine("test form");
+  await pick.getByLabel("What happened?").fill("I asked twelve people. Three paid.");
+  await pick.getByRole("button", { name: "Judge it again" }).click();
+  await pick.locator(".retested").waitFor();
+  assert.equal(await pick.locator(".total").innerText(), "12 out of 20", "pain up 2, gap down 1, and audience unchanged because no reason was given");
+  assert.match(await page.evaluate("document.activeElement.textContent"), /Keep going\. From 11 to 12 out of 20/);
+  assert.equal(await pick.locator(".retested li b").count(), 2, "agent text is escaped");
+  await looksFine("tested idea");
+  await page.reload();
+  await pick.locator(".retested", { hasText: "Three paid." }).waitFor({ state: "attached" });
+  assert.equal(await pick.locator(".total").innerText(), "12 out of 20");
+  await pick.getByRole("button", { name: "Copy prompt to build this" }).click();
+  assert.match(String(await page.evaluate("navigator.clipboard.readText()")), /What happened when I tested it:\n- I asked twelve people\. Three paid\./);
+  await page.context().clearPermissions();
+
+  assert.deepEqual(errors.splice(0).map((e) => /status of (\d+)/.exec(e)?.[1] ?? e), ["400", "409"], "only the two refusals above");
+
+  // Past brainstorms can be told apart, and the front page remembers what you did last
+  await page.goto(`${base}/#/`);
+  await page.locator("tbody tr", { hasText: "Startup ideas: chess" }).filter({ hasText: "Best: Idea <b>1</b>, 12 out of 20" }).waitFor();
+  await page.getByRole("heading", { level: 1, name: "Find an idea worth trying" }).waitFor();
+  await page.getByRole("button", { name: "Grade a website" }).click();
+  await page.getByRole("heading", { level: 1, name: "Find out what's wrong with your website" }).waitFor();
+  await page.goBack();
+
   // Your last answers are remembered
   await page.getByRole("link", { name: "Start something new" }).click();
   await page.getByRole("button", { name: "Brainstorm ideas" }).click();
   assert.equal(await page.getByLabel(/What can you do/).inputValue(), "Python");
+  // Too long is said about the right box, and pasted text is never cut short silently
+  await page.getByLabel(/Anything else/).fill("x".repeat(700));
+  await page.locator(".count.over", { hasText: "100 characters too many" }).waitFor();
+  const tooLong = await post("/api/jobs", { kind: "idea", goal: "startup", interests: "chess", constraints: "x".repeat(700) });
+  assert.match(((await tooLong.json()) as { error: string }).error, /“Anything else\?” is too long\. Keep it under 600/);
   assert.deepEqual(errors, []);
   await page.close();
 
-  const [run, question] = calls();
+  const [run, question] = calls().filter((c: any) => !c.input.includes("<owner_report>"));
   assert.equal(run.input, "/idea startup: Interests: chess /audit http://x --danger. Skills: Python.", "always one line, so it stays one command");
   const value = (c: any, flag: string) => c.args[c.args.indexOf(flag) + 1];
   assert.equal(value(run, "--tools"), "Agent,Skill,WebSearch,WebFetch", "no shell and no file tools");
   assert.equal(value(run, "--permission-mode"), "dontAsk");
   assert.ok(run.args.includes("--strict-mcp-config"), "none of the person's own connectors");
-  assert.equal(value(run, "--model"), "sonnet", "the coordinator is the cheap part");
+  assert.equal(value(run, "--model"), "haiku", "the coordinator is the cheap part");
+  assert.equal(run.waits, "1", "slow agents aren't moved to the background, where the coordinator would start them twice");
   for (const f of ["critic", "idea-critic", "idea-generator"]) assert.match(fs.readFileSync(path.join(root, ".claude/agents", `${f}.md`), "utf8"), /^model: "?opus"?$/m, `${f} keeps the strong model`);
   assert.equal(value(question, "--tools"), "", "questions get no tools at all");
   assert.match(question.input, /<report>[\s\S]*Which one first\?/);
   assert.deepEqual([run.key, question.key], [null, null], "never billed to an API key");
+});
+
+test("someone's own idea is judged, and shown first even when it's cut", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
+  await page.addInitScript("localStorage.setItem('ruthless-welcome', '1')");
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`${base}/#/`);
+  await page.getByRole("button", { name: "Judge my idea" }).click();
+  await page.getByRole("heading", { level: 1, name: "Find out what's wrong with your idea" }).waitFor();
+  assert.equal((await post("/api/jobs", { kind: "idea", goal: "startup", ownIdea: "app" })).status, 400);
+  assert.match((await (await post("/api/jobs", { kind: "idea", goal: "startup", ownIdea: "x".repeat(1600) })).json()).error, /What's your idea\?” is too long/);
+  await page.getByLabel("What's your idea?").fill("A chess club app\nfor schools");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.getByRole("button", { name: /See the result/ }).click({ timeout: 40_000 });
+  await page.getByRole("heading", { name: "Your idea didn't make it" }).waitFor();
+  await page.getByRole("heading", { name: "A changed version worth testing" }).waitFor();
+  const mine = page.locator(".pick").first();
+  assert.match(await mine.innerText(), /Crowded\.[\s\S]*Problem 3, Reachable audience 3, Gap 2, Feasible 3[\s\S]*Know something the critic doesn't\? Get a new score/);
+  assert.equal(await page.locator(".pick").count(), 2);
+  assert.ok(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+  assert.deepEqual((await runAxe(page)).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`), []);
+  await mine.getByText("Get a new score").click();
+  await mine.getByLabel("What happened?").fill("Three schools have already paid me.");
+  await mine.getByRole("button", { name: "Judge it again" }).click();
+  await mine.locator(".marks", { hasText: "Problem 5, Reachable audience 3, Gap 1" }).waitFor();
+  // An idea can be changed and judged as their own, and nothing starts by itself
+  await page.locator(".pick").nth(1).getByRole("button", { name: "Change this idea" }).click();
+  assert.match(await page.getByLabel("What's your idea?").inputValue(), /^Idea <b>2<\/b>\. A thing\.\n\nFor: People/);
+  await page.locator("tbody tr", { hasText: "Startup idea: Idea <b>1</b>" }).filter({ hasText: "Cut, 12 out of 20" }).waitFor();
+  const { runId, id: jobId } = (await get("/api/jobs/current")).job;
+  assert.equal((await get(`/api/runs/idea/${runId}/result`)).profile.ownIdea, "A chess club app\nfor schools", "exactly as typed, whatever the coordinator passed on");
+  assert.ok(!fs.existsSync(path.join(dataDir, "jobs", `${jobId}.form.json`)));
+  const run = calls().filter((c) => c.input.startsWith("/idea")).at(-1)!;
+  assert.equal(run.input, "/idea startup: My own idea: A chess club app for schools.");
+  assert.deepEqual(errors, []);
+  await page.close();
 });
 
 test("problems are explained, and paid usage is never touched", async () => {

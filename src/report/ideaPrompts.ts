@@ -1,3 +1,4 @@
+import type { IdeaTest } from "../retest.js";
 import type { IdeaRecord } from "../scene.js";
 import { PERSONA_IDS } from "../types.js";
 
@@ -26,7 +27,7 @@ const RULES = `Rules:
 - Ask people for as little personal information as possible. Never put passwords or keys in the code.
 - Anything with a screen has to work on a phone and with only a keyboard, with readable text and clear labels.`;
 
-export function buildIdeaPrompts(r: IdeaPromptRecord): IdeaPrompt[] {
+export function buildIdeaPrompts(r: IdeaPromptRecord, tests: Pick<IdeaTest, "ideaId" | "happened" | "why" | "next">[] = []): IdeaPrompt[] {
   const picks = r.verdict.picks.map((p) => p.idea_id);
   const ordered = [...picks, ...r.ideas.map((i) => i.id).filter((id) => !picks.includes(id))];
   return ordered.flatMap((id) => {
@@ -36,6 +37,7 @@ export function buildIdeaPrompts(r: IdeaPromptRecord): IdeaPrompt[] {
     const sites = (r.sites[id] ?? []).filter((s) => s.observed?.reachable);
     const objections = [...new Set(PERSONA_IDS.map((who) => line(r.reactions[who]?.find((x) => x.idea_id === id)?.objection)).filter(Boolean))];
     const startup = r.profile.goal === "startup";
+    const tested = tests.filter((t) => t.ideaId === id);
     const prompt = [
       `Help me build the smallest useful first version of ${startup ? "a startup idea" : "a personal project"}: ${line(i.title)}. We're starting from an empty folder.`, "",
       "The idea:",
@@ -51,6 +53,7 @@ export function buildIdeaPrompts(r: IdeaPromptRecord): IdeaPrompt[] {
         ...sites.map((s) => `- ${line(s.name)} (${line(s.url)}): ${line(s.whatItOffers)}`), ...fact("What they leave open", r.research[id]?.gap), "",
       ] : []),
       ...(p ? ["The test I'm running first:", ...fact("Test", p.test_this_week), ...fact("Cost", p.test_cost), ...fact("Keep going if", p.keep_going_if), ...fact("Stop if", p.stop_if), ""] : []),
+      ...(tested.length ? ["What happened when I tested it:", ...tested.map((t) => `- ${line(t.happened)}`), ...fact("What the critic makes of it", tested.at(-1)!.why), ...fact("What I should do next", tested.at(-1)!.next), ""] : []),
       "How to work:",
       "1. Before making anything, ask me up to three questions, only where my answer would change what you build. Then show me a plan of ten lines or fewer and wait for my OK.",
       p ? "2. First make what I need for the test: the messages to send, any sample or page people will see, and a simple sheet for recording results against the numbers above."

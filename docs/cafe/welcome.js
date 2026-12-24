@@ -16,11 +16,12 @@ export function welcome() {
   d.className = "welcome";
   d.setAttribute("aria-labelledby", "w-title");
   d.innerHTML = `<header><img src="/logo.svg" alt=""><h2 id="w-title" tabindex="-1" autofocus>Welcome to Ruthless Cafe</h2></header><div class="body">
-    <p>Give us a website and three visitors will sit down and try to use it, in a real browser. They don't know you and they won't be nice about it. You get a score out of 100, a list of what's wrong with pictures to prove it, and a way to fix each problem.</p>
+    <p>Three visitors sit here all day, and nothing is good enough for them. Give them one of these:</p>
+    <ul><li><b>A website.</b> They try to use it in a real browser. You get a score out of 100, a list of what's wrong with pictures to prove it, and a way to fix each problem.</li><li><b>Your idea.</b> They tell you what's wrong with it, a researcher checks who already does it, and you get a score out of 20 next to three changed versions that might be better.</li><li><b>What you're into.</b> The cafe comes up with eight project ideas and they pick them apart. You get the two or three left standing, each with a cheap test to run this week.</li></ul>
     <h3>Meet the visitors</h3>
     <ul class="guests">${guests()}</ul>
     <h3>How to use it</h3>
-    <ol><li>Type a website's address and press <b>Start</b>. Or choose <b>Brainstorm ideas</b> to have project ideas picked apart instead.</li><li>Watch the visitors at work, or come back in about ten minutes.</li><li>Read the result, fix the biggest problems, then press <b>Check my fixes</b>.</li></ol>
+    <ol><li>Choose <b>Grade a website</b>, <b>Brainstorm ideas</b> or <b>Judge my idea</b>, fill it in and press <b>Start</b>.</li><li>Watch the visitors at work, or come back in about ten minutes.</li><li>Read the result and act on it. Then press <b>Check my fixes</b> for a website, or say how the test went for an idea.</li></ol>
     <h3>Good to know</h3>
     <p>The visitors are played by AI. They aren't real people, so treat what they say as a tough first opinion. They never buy anything, send messages or delete anything.</p>
     <p class="row" style="margin-top:18px"><button class="primary">Got it</button></p></div>`;

@@ -6,7 +6,7 @@ const CATS = [
   ["understanding", "Ease of Understanding", 20], ["navigation", "Navigation and Usability", 20], ["accessibility", "Accessibility and Inclusivity", 20],
   ["purpose", "Clarity of Purpose", 15], ["trust", "User Trust and Confidence", 10], ["originality", "Originality and Reason to Exist", 15],
 ];
-export const fmtDate = (s) => (s ? new Date(s).toLocaleString() : "");
+export const fmtDate = (s) => (s ? new Date(s).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");
 export const vclass = (v) => `v-${String(v).replace(/\s+/g, "-")}`;
 export const delta = (d) => (d > 0 ? `<span class="delta-up">up ${d}</span>` : d < 0 ? `<span class="delta-down">down ${-d}</span>` : `<span class="muted">same</span>`);
 

@@ -111,6 +111,11 @@ test("the installer: first time, updates, and everything that can be missing", (
   assert.equal(version(), "1");
   assert.ok(fs.existsSync(path.join(cafe, ".claude/settings.local.json")));
 
+  const opener = path.join(cafe, "Open Ruthless Cafe.command");
+  const opened = spawnSync(opener, [], { cwd: "/", env: { HOME: home, PATH: bin } });
+  assert.equal(opened.status, 0, String(opened.stderr));
+  assert.match(fs.readFileSync(path.join(dir, "npm.log"), "utf8"), /npm run -s cafe\n$/, "double-clicking it opens the cafe");
+
   fs.mkdirSync(path.join(cafe, "data"));
   fs.writeFileSync(path.join(cafe, "data/run"), "mine");
   fs.writeFileSync(path.join(cafe, ".env"), "PORT=1");

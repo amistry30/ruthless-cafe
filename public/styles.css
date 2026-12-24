@@ -192,6 +192,8 @@ pre.prompt { white-space: pre-wrap; word-break: break-word; font: 15px/1.55 var(
 .result, .ask { margin: 36px 0; } .result:empty, .ask:empty { display: none; } .result h2:focus { outline: none; }
 .result h2:first-child, .ask h2 { margin-top: 0; }
 .pick h3 { margin-top: 0; font-size: 25px; }
+.retested { border-left: 6px solid var(--red); padding: 2px 0 2px 14px; margin: 16px 0; overflow-wrap: anywhere; } .retested:focus { outline: none; } .retested p { margin: 0 0 6px; } .said { white-space: pre-wrap; }
+.count { margin: 4px 0 0; font-size: 17px; color: var(--muted); } .count:empty { display: none; } .count.over { color: var(--red); font-weight: 700; } textarea.short { min-height: 76px; } textarea.tall { min-height: 150px; }
 .ask .q { font-weight: 700; margin: 16px 0 4px; } .ask .a { white-space: pre-wrap; margin: 0; overflow-wrap: anywhere; }
 .fixhere form { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 4px; }
 .change { padding: 0; margin-top: 14px; } .change header { display: flex; gap: 12px; align-items: center; padding: 10px 14px; flex-wrap: wrap; } .change label { margin: 0; display: inline-flex; gap: 10px; align-items: center; min-height: 28px; overflow-wrap: anywhere; } .change header .small { margin-left: auto; }

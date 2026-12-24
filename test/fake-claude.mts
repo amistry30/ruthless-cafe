@@ -10,7 +10,7 @@ const say = (o: unknown) => process.stdout.write(`${JSON.stringify(o)}\n`);
 const finish = (result: string, is_error = false) => { say({ type: "result", subtype: "success", is_error, result }); process.exitCode = is_error ? 1 : 0; };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const has = (w: string) => input.includes(`FAKE:${w}`);
-fs.appendFileSync(process.env.FAKE_LOG!, `${JSON.stringify({ args, input, key: process.env.ANTHROPIC_API_KEY ?? null })}\n`);
+fs.appendFileSync(process.env.FAKE_LOG!, `${JSON.stringify({ args, input, key: process.env.ANTHROPIC_API_KEY ?? null, waits: process.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS ?? null })}\n`);
 const limit = (extra: object) => say({ type: "rate_limit_event", rate_limit_info: { status: "allowed", resetsAt: 1798018200, isUsingOverage: false, unifiedWindows: { five_hour: { utilization: 0.35 }, seven_day: { utilization: 0.22 } }, ...extra } });
 
 if (has("badkey")) finish("Invalid API key · Fix external API key", true);
@@ -32,6 +32,10 @@ else if (args.includes("--restricted")) {
   fs.symlinkSync("/etc/hostname", "link.html");
   await wait(2500);
   finish("FIXED | Headline says nothing | It now says what you do\n**SKIPPED** | Slow homepage | The cause isn't in this code\nOWNER | Your phone number | pages/help.html");
+} else if (input.includes("<owner_report>")) {
+  limit({});
+  await wait(300);
+  finish(has("garbled") ? "I'd say 20 out of 20!" : `Here you go:\n${JSON.stringify({ scores: { pain: 5, audience: 5, gap: 1, feasible: 3 }, because: { pain: "Three of twelve <b>paid</b>.", gap: "Two already use a rival." }, decision: "keep-going", why: "Three people paid, which beats your target.", next_step: "Ask ten strangers. Three paying means it worked." })}`);
 } else if (args.includes("--include-partial-messages")) {
   limit({});
   for (const text of ["Start with ", "the first one."]) { say({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } }); await wait(50); }
@@ -53,8 +57,8 @@ else if (args.includes("--restricted")) {
     finish("Finished.");
     process.exit();
   }
-  const ideas = await import("../src/ideas.js");
-  const { sessionId } = ideas.startIdeas({ goal: "startup", interests: "chess", skills: "", time: "" });
+  const ideas = await import("../src/ideas.js"), own = input.includes("My own idea:");
+  const { sessionId } = ideas.startIdeas({ goal: "startup", interests: "chess", skills: "", time: "", ...(own ? { ownIdea: "A chess club app" } : {}) });
   if (has("hang")) {
     const child = spawn("sleep", ["300"]); // like the browsers the real one starts
     fs.writeFileSync(path.join(env.DATA_DIR, "child.pid"), String(child.pid));
@@ -62,7 +66,7 @@ else if (args.includes("--restricted")) {
   }
   if (has("overage")) { limit({ isUsingOverage: true }); await wait(300_000); }
   await wait(3000);
-  const n = 8, id = (i: number) => `I${i + 1}`;
+  const n = own ? 4 : 8, id = (i: number) => `I${i + 1}`;
   const each = <T,>(f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i));
   ideas.saveIdeas({ sessionId, ideas: each((i) => ({ title: `Idea <b>${i + 1}</b>`, pitch: "A thing.", audience: "People", problem: "It hurts.", why_you: "You like chess.", first_version: "A page.", key_assumption: "They care." })) });
   ideas.saveIdeaResearch({ sessionId, research: each((i) => ({ idea_id: id(i), crowding: "some" as const, searched_for: "chess", gap: "Some." })) });
@@ -70,8 +74,8 @@ else if (args.includes("--restricted")) {
   await ideas.finalizeIdeas({ sessionId, verdict: {
     bottom_line: "Test the first one.",
     ratings: each((i) => ({ idea_id: id(i), scores: { pain: 3, audience: 3, gap: 3, feasible: 3 }, reason: "Fine." })),
-    picks: [0, 1].map((i) => ({ idea_id: id(i), why: "It survived.", biggest_risk: "Nobody pays.", test_this_week: "Ask ten people.", test_cost: "Two hours.", keep_going_if: "3 of 10 pay.", stop_if: "Nobody does." })),
-    cut: each((i) => ({ idea_id: id(i), reason: "Crowded." })).slice(2),
+    picks: (own ? [1] : [0, 1]).map((i) => ({ idea_id: id(i), why: "It survived.", biggest_risk: "Nobody pays.", test_this_week: "Ask ten people.", test_cost: "Two hours.", keep_going_if: "3 of 10 pay.", stop_if: "Nobody does." })),
+    cut: each((i) => ({ idea_id: id(i), reason: "Crowded." })).filter((c) => own ? c.idea_id !== "I2" : !["I1", "I2"].includes(c.idea_id)),
   } });
   await ideas.shutdownIdeas();
   limit({ unifiedWindows: { five_hour: { utilization: 0.38 }, seven_day: { utilization: 0.22 } } });

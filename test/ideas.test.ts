@@ -86,6 +86,17 @@ test("text copied from a website can't add its own section to a prompt", async (
   assert.doesNotMatch(p.prompt, /- Skills:/, "nothing is claimed about skills that weren't given");
 });
 
+test("their own idea comes first, word for word, next to changed versions of it", async () => {
+  const { sessionId } = I.startIdeas({ goal: "startup", interests: "", skills: "", time: "", ownIdea: "Uber for my-secret-llamas" });
+  assert.match(textOf(I.getIdeaContext({ sessionId, role: "generator" })), /Uber for my-secret-llamas[\s\S]*Write exactly 4[\s\S]*don't improve it/);
+  I.saveIdeas({ sessionId, ideas: ideas.slice(0, 4) });
+  assert.match(textOf(I.getIdeaContext({ sessionId, role: "critic" })), /I1 is this idea/);
+  assert.doesNotMatch(textOf(I.getIdeaContext({ sessionId, role: "researcher" })), /llamas/);
+  const v = verdict({ pain: 1, audience: 1, gap: 1, feasible: 1 }, []);
+  const md = textOf(await I.finalizeIdeas({ sessionId, verdict: { ...v, ratings: v.ratings.slice(0, 4), cut: v.cut.slice(0, 4) } }));
+  assert.match(md, /^# Your idea: .+ \(4\/20, cut\)[\s\S]*Why your idea was cut[\s\S]*Uber for my-secret-llamas/);
+});
+
 test("passion session: different criteria, earlier ideas listed, and no picks is allowed", async () => {
   const { sessionId } = I.startIdeas({ goal: "passion", interests: "maps", skills: "", time: "", count: 5 });
   const ctx = textOf(I.getIdeaContext({ sessionId, role: "generator" }));

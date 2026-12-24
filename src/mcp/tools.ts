@@ -329,7 +329,8 @@ export async function look(input: { sessionId: string }): Promise<ToolResult> {
   scene(a, { agent: s.persona, type: "look", shot: file, url: s.page.url() });
   const steps = a.journeys.get(s.persona)?.steps.length ?? 0;
   const content: ToolContent[] = [];
-  if (file) content.push({ type: "image", data: fs.readFileSync(path.join(a.ev.dir, file)).toString("base64"), mimeType: "image/jpeg" });
+  // The report keeps the full-size picture. The visitor re-reads every picture at each later step, so gets a smaller one.
+  if (file) content.push({ type: "image", data: (await a.ev.glance(s.page)) ?? fs.readFileSync(path.join(a.ev.dir, file)).toString("base64"), mimeType: "image/jpeg" });
   content.push({
     type: "text",
     text: [

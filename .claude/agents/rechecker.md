@@ -3,6 +3,7 @@ name: rechecker
 description: "Quick re-check after fixes: runs an earlier Ruthless audit's automated checks again and looks at its biggest problems with one visitor, to say which are fixed, still there or unclear. No score. Use for /recheck."
 tools: mcp__ruthless__start_recheck, mcp__ruthless__open_session, mcp__ruthless__look, mcp__ruthless__act, mcp__ruthless__log_in, mcp__ruthless__save_recheck
 model: sonnet
+effort: medium
 color: purple
 background: false
 maxTurns: 80

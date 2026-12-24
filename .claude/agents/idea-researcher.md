@@ -3,6 +3,7 @@ name: idea-researcher
 description: "Checks whether project ideas already exist: searches the web, loads real alternatives in the guarded browser and reports what they leave open. Use during /idea, given an IDEA SESSION ID."
 tools: WebSearch, WebFetch, mcp__ruthless__get_idea_context, mcp__ruthless__check_similar, mcp__ruthless__save_idea_research
 model: sonnet
+effort: medium
 color: green
 background: false
 maxTurns: 80
@@ -24,4 +25,4 @@ You are given an IDEA SESSION ID.
    - `gap`: only what you could see is missing. If you couldn't check a feature, say that.
 
    If web search is unavailable, don't guess and don't save. Say so in your reply.
-5. Final reply: one line per idea, with its crowding and closest alternative.
+5. Final reply: "Saved." and nothing else. Everything is already saved.

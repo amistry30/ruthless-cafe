@@ -5,6 +5,15 @@ import { guests } from "./cafe/welcome.js";
 
 document.querySelector("#guests").innerHTML = guests();
 
+// Phones can't run the cafe, so help them get here again on a computer
+const send = document.querySelector("#send"), sent = document.querySelector("#sent"), link = "https://amistry30.github.io/ruthless-cafe/";
+send.onclick = async () => {
+  try {
+    if (navigator.share) await navigator.share({ title: "Ruthless Cafe", url: link });
+    else { await navigator.clipboard.writeText(link); sent.textContent = "Link copied."; }
+  } catch (e) { if (e.name !== "AbortError") sent.textContent = "The address is amistry30.github.io/ruthless-cafe"; }
+};
+
 const shot = document.querySelector("#shot");
 shot.querySelector("button").onclick = () => shot.close();
 shot.onclick = (e) => { if (e.target === shot) shot.close(); };

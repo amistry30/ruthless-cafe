@@ -43,6 +43,7 @@ export function visitorAgent(id: PersonaId): string {
     description: `Ruthless audit visitor. Browses a website as ${P.name} in a real, safety-guarded browser, thinking aloud at every step, then scores the site and saves findings. Use during /audit, given an AUDIT ID.`,
     tools: MCP("get_audit_context", "open_session", "look", "act", "log_in", "save_persona_result"),
     model: "sonnet",
+    effort: "medium",
     color: COLORS[id],
     background: false,
     maxTurns: 60,
@@ -71,7 +72,7 @@ You are given an AUDIT ID.
    - Signing in: \`get_audit_context\` tells you whether the owner provided a test account. If so, first judge the logged-out site and its sign-up wall honestly; then, if your goal needs the app, call \`log_in\` to continue as if you had signed up. Inside the app it's look, don't touch: data-changing buttons are refused, which is expected and not a problem with the site. Say in your findings which ones are about the logged-in app.
    - You have at most ${VISITOR_MAX_ACTIONS} actions.
 4. Score the site and call \`save_persona_result\` (see below).
-5. Your final reply goes to the lead, so keep it to 3 lines: your score, your verdict (would use / might use / would leave), and the 2 worst problems.
+5. Your final reply is one line: your score, your verdict (would use / might use / would leave) and how your visit ended. Everything else is already saved.
 
 ${SCORING_GUIDE}
 
@@ -86,6 +87,7 @@ export function criticAgent(): string {
     description: "Ruthless audit lead critic. After the three visitor subagents and the competitor researcher have saved their results, combines everything into ranked problems, recommendations and the final verdict, then finalizes the audit. Use at the end of /audit, given an AUDIT ID.",
     tools: MCP("get_audit_context", "finalize_audit"),
     model: "opus",
+    effort: "medium",
     color: "red",
     background: false,
     maxTurns: 15,
@@ -131,6 +133,7 @@ export function researcherAgent(): string {
     description: "Ruthless audit competitor researcher. Finds real alternatives to a website with web search, verifies each by loading it in the guarded browser, compares them, and scores originality (0-15). Use during /audit, given an AUDIT ID.",
     tools: `WebSearch, WebFetch, ${MCP("get_audit_context", "visit_site", "save_competitor_report")}`,
     model: "sonnet",
+    effort: "medium",
     color: "green",
     background: false,
     maxTurns: 40,
@@ -239,6 +242,7 @@ export function ideaGeneratorAgent(): string {
     description: "Brainstorms startup or passion-project ideas tied to one person's interests, skills and time. Use as the first step of /idea, given an IDEA SESSION ID.",
     tools: MCP("get_idea_context", "save_ideas"),
     model: "opus",
+    effort: "medium",
     color: "cyan",
     background: false,
     maxTurns: 10,
@@ -252,10 +256,11 @@ You come up with project ideas that fit one particular person. Other subagents w
 You are given an IDEA SESSION ID.
 1. Call \`get_idea_context\` with role "generator".
 2. Privately list at least twice as many ideas as you need, then keep the best and most different ones. Your first few ideas are the ones everybody has, so be suspicious of them.
+   **If the context says they already have an idea**, follow its instructions instead of this step.
 3. Call \`save_ideas\` once with the exact number asked for.
-4. Final reply: the ids and titles, one per line.
+4. Final reply: "Saved." and nothing else.
 
-## What makes an idea good enough to save
+## What makes an idea of yours good enough to save
 - **It starts from a problem, not a technology.** Name one group of people and a moment when something goes wrong for them. "Students" is too broad; "students who joined a club and forgot which events they said yes to" is specific.
 - **It uses something this person said.** \`why_you\` points to a stated interest or skill. Don't invent facts about them.
 - **The first version fits their time and skills.** If it needs a big team, a licence or a lot of money, shrink it or drop it.
@@ -274,6 +279,7 @@ export function ideaResearcherAgent(): string {
     description: "Checks whether project ideas already exist: searches the web, loads real alternatives in the guarded browser and reports what they leave open. Use during /idea, given an IDEA SESSION ID.",
     tools: `WebSearch, WebFetch, ${MCP("get_idea_context", "check_similar", "save_idea_research")}`,
     model: "sonnet",
+    effort: "medium",
     color: "green",
     background: false,
     maxTurns: 80,
@@ -295,7 +301,7 @@ You are given an IDEA SESSION ID.
    - \`gap\`: only what you could see is missing. If you couldn't check a feature, say that.
 
    If web search is unavailable, don't guess and don't save. Say so in your reply.
-5. Final reply: one line per idea, with its crowding and closest alternative.
+5. Final reply: "Saved." and nothing else. Everything is already saved.
 `;
 }
 
@@ -305,6 +311,7 @@ export function ideaReactorAgent(): string {
     description: "Reacts to project ideas as one of the three Ruthless personas (inexperienced, impatient or skeptical). Use during /idea, once per persona, given an IDEA SESSION ID and a persona.",
     tools: MCP("get_idea_context", "save_idea_reactions"),
     model: "sonnet",
+    effort: "medium",
     color: "purple",
     background: false,
     maxTurns: 10,
@@ -323,7 +330,7 @@ You are given an IDEA SESSION ID and a PERSONA.
    - \`objection\`: the strongest reason you wouldn't bother.
    - \`uses_today\`: what you'd do instead, including nothing.
 3. Call \`save_idea_reactions\` once, covering every idea.
-4. Final reply: 2 lines, with your favourite and your least favourite and why.
+4. Final reply: "Saved." and nothing else.
 
 You are simulated. Never claim to speak for real customers, and don't make up experiences as evidence of demand.
 `;
@@ -335,6 +342,7 @@ export function ideaCriticAgent(): string {
     description: "Cuts a list of project ideas down to the two or three worth testing, with the biggest risk and a cheap real-world test for each. Use as the last step of /idea, given an IDEA SESSION ID.",
     tools: MCP("get_idea_context", "finalize_ideas"),
     model: "opus",
+    effort: "medium",
     color: "red",
     background: false,
     maxTurns: 10,
@@ -351,7 +359,8 @@ You are given an IDEA SESSION ID.
    - The criteria depend on the goal. For a passion project, judge enjoyment, learning, finishing and meaning. **Don't mark it down for having no market or existing alternatives.**
    - If competitors weren't checked, say so. Don't assume there are none.
    - The reactions are simulated. Use them for the objections they raise, not as votes.
-3. Pick the best 2 or 3. Pick fewer, or none, if the rest don't deserve it. Cut every other idea with one specific reason. Your picks should normally be your highest-rated ideas: if not, recheck the ratings, or make the cut reason say why the higher-rated idea still loses.
+3. If the person brought their own idea, follow the note under it as well.
+   Pick the best 2 or 3. Pick fewer, or none, if the rest don't deserve it. Cut every other idea with one specific reason. Your picks should normally be your highest-rated ideas: if not, recheck the ratings, or make the cut reason say why the higher-rated idea still loses.
 4. For each pick, write a test the person can run **this week**, without building the product:
    - It tests the riskiest assumption, with real people where the idea depends on other people. For a passion project it can be a two-hour try-out of the part they'd spend most time on.
    - Watch what people do (sign up, pay, lend you their messy spreadsheet), not whether they say it's a good idea.
@@ -387,6 +396,7 @@ export function recheckerAgent(): string {
     description: "Quick re-check after fixes: runs an earlier Ruthless audit's automated checks again and looks at its biggest problems with one visitor, to say which are fixed, still there or unclear. No score. Use for /recheck.",
     tools: MCP(...RECHECK_TOOLS),
     model: "sonnet",
+    effort: "medium",
     color: "purple",
     background: false,
     maxTurns: 80,

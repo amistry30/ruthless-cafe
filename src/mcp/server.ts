@@ -197,6 +197,7 @@ server.registerTool(
     description: "LEAD ONLY, for /idea. Starts a brainstorming session from what the person told you. Returns the IDEA SESSION ID every idea subagent needs.",
     inputSchema: {
       goal: z.enum(["startup", "passion"]).describe("startup: meant to have users or income. passion: made for enjoyment, learning or meaning."),
+      ownIdea: z.string().optional().describe("only if the person already has an idea to be judged: the idea word for word as they wrote it. Then interests may be empty."),
       interests: z.string().describe("in the person's own words; never made up"),
       skills: z.string().describe("what they can do today; empty if they didn't say"),
       time: z.string().describe("hours a week and any deadline; empty if they didn't say"),

@@ -2,7 +2,11 @@
 
 # Ruthless Cafe
 
-Ruthless Cafe tests a website the way three ordinary people would, in a real browser, and reports whether it's actually easy to understand, use, trust and worth choosing. It doesn't hand out praise for a site that merely works.
+Ruthless Cafe picks two things apart: ideas and websites.
+
+- **Have an idea?** Three simulated visitors react to it, a researcher checks who already does it, and a critic scores it next to three changed versions that might be better.
+- **Don't know what to build?** Say what you're into. It comes up with eight ideas, checks what already exists, lets three simulated visitors loose on them, and leaves you two or three with a cheap test for each. [How brainstorming works](#brainstorming-ideas-idea).
+- **Already have a website?** The same three visitors try to use it in a real browser and report whether it's easy to understand, use, trust and worth choosing. It doesn't hand out praise for a site that merely works.
 
 ```
 URL → real browser journeys → 3 simulated visitors → evidence-backed critique → saved → run again → verified progress report
@@ -30,7 +34,7 @@ You need [Node.js](https://nodejs.org) 22.13 or newer and [Claude Code](https://
 curl -fsSL https://amistry30.github.io/ruthless-cafe/install.sh | bash
 ```
 
-It puts the cafe in a folder called `Ruthless-Cafe` and opens it. Paste it again to update; your past runs are kept. If you downloaded the code yourself instead, run this once in its folder:
+It puts the cafe in a folder called `Ruthless-Cafe` and opens it. On a Mac, double-click **Open Ruthless Cafe** in that folder to open it again. Paste the line again to update; your past runs are kept. If you downloaded the code yourself instead, run this once in its folder:
 
 ```bash
 npm install && npm run setup
@@ -121,7 +125,7 @@ A repeat audit within two weeks reuses the last check of similar sites, as long 
 npm run cafe
 ```
 
-This opens the cafe in your browser. The first time, a pop-up explains how it works; **How it works** at the top brings it back, and **Full screen** under the cafe fills your screen with it. Choose **Grade a website** or **Brainstorm ideas**, fill in the box and press **Start**. You watch the agents work, the result opens under the cafe, and you can ask the critic questions about it. There's nothing to type into Claude Code.
+This opens the cafe in your browser. The first time, a pop-up explains how it works; **How it works** at the top brings it back, and **Full screen** under the cafe fills your screen with it. Choose **Grade a website**, **Brainstorm ideas** or **Judge my idea**, fill in the box and press **Start**. You watch the agents work, the result opens under the cafe, and you can ask the critic questions about it. There's nothing to type into Claude Code.
 
 - **It uses your Claude plan unless you choose otherwise.** Behind the page, Ruthless starts the Claude Code installed on your computer, signed in as you (type `claude` once to sign in). An API key in `.env` is ignored here. The badge at the top shows how much of your plan is used, and a run stops rather than continue on paid extra usage. Under each finished run you can see what it used.
 - **Or your own Anthropic API key.** Open **Change how you pay** under the form. Anthropic then bills you for each run, usually about $1, and a run that reaches $5 is stopped. The key is saved in `data/pay.json`, readable only by your account on this computer, and is handed only to your Claude Code.
@@ -259,7 +263,19 @@ If you leave something important out, it asks. Then:
 
 Startups are rated on the problem, reachable audience, gap and feasibility. Passion projects are rated on enjoyment, learning, finishing and personal meaning, not on market size.
 
+**Already have an idea?** Choose **Judge my idea** in the cafe, or tell `/idea` about it:
+
+```
+/idea startup: My own idea: a page where parents on a soccer team swap snack turns, $3 a month per team
+```
+
+It's written down as you described it, gaps included, and judged next to three versions that each change one thing. The result starts with yours, even if it was cut, and says why. In one real run this used about a third less than a brainstorm.
+
+**To change an idea,** press **Change this idea** under it. The form opens with the idea filled in, and nothing runs until you press Start.
+
 **To start building one,** press **Copy prompt to build this** under it in the cafe, make an empty folder, open Claude Code there and paste. The prompt covers the idea, your skills, the risks and the test. It prepares the test first and builds the first version when you say so. The prompts are also in `data/ideas/<id>/prompts.md`, and making them uses none of your plan.
+
+**After you've tried the test,** open **Tried the test? Get a new score** under the idea and say what happened. The critic judges only that idea again, which uses far less than a new brainstorm. What people did counts, what they said counts for little, and the score can go down. One report can lift a category by two points at most, and only with a reason.
 
 The report is saved to `data/ideas/<id>/ideas.md` (the cafe can replay the session), and later sessions avoid repeating earlier ideas. **The reactions are simulated:** they find objections, but only real people can show that anyone wants the idea.
 

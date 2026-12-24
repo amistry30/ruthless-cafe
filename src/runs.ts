@@ -6,12 +6,14 @@ import { getFix, setFixStatus } from "./fixes.js";
 import { readRecheck } from "./recheck.js";
 import { buildIdeaPrompts, type IdeaPromptRecord } from "./report/ideaPrompts.js";
 import { toMarkdown } from "./report/markdown.js";
+import { RUBRICS, type IdeaGoal } from "./ideas.js";
+import { readTests, testsMarkdown } from "./retest.js";
 import { readScene, recordScene, SCENE_FILE, sceneFromIdeas, sceneFromReport, type IdeaRecord, type SceneEvent } from "./scene.js";
 import type { AuditReport, Evidence } from "./types.js";
 
 /** Audits and idea sessions as the office page sees them. */
 export type RunKind = "audit" | "idea" | "fix" | "recheck";
-export interface Run { kind: RunKind; id: string; title: string; status: "running" | "completed" | "failed"; createdAt: string; score: number | null }
+export interface Run { kind: RunKind; id: string; title: string; status: "running" | "completed" | "failed"; createdAt: string; score: number | null; /** For a brainstorm: its best idea. */ best?: { title: string; total: number }; /** For an idea somebody brought: how that one did. */ own?: { total: number; picked: boolean } }
 
 const ID: Record<RunKind, RegExp> = { audit: /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/, idea: /^[a-f0-9]{8}$/, fix: /^[a-f0-9]{8}$/, recheck: /^[a-f0-9]{8}$/ };
 const FOLDER: Record<RunKind, string> = { audit: "audits", idea: "ideas", fix: "fixes", recheck: "rechecks" };
@@ -56,7 +58,24 @@ export function getRun(kind: RunKind, id: string): Run | null {
   if (!rec && !events.length) return null;
   const alive = !quietlyDied(dir, events);
   const goal = rec?.profile.goal ?? (/startup/i.test(events[0]?.action ?? "") ? "startup" : "passion");
-  return { kind, id, title: goal === "startup" ? "Startup ideas" : "Passion-project ideas", status: rec ? "completed" : alive ? "running" : "failed", createdAt: rec?.createdAt ?? events[0]?.at ?? "", score: null };
+  if (rec?.profile.ownIdea) {
+    const total = ideaTotals(dir, rec)("I1");
+    return { kind, id, title: `${goal === "startup" ? "Startup idea" : "Passion project"}: ${rec.ideas[0]?.title ?? ""}`, status: "completed", createdAt: rec.createdAt, score: null, own: { total, picked: rec.verdict.picks.some((p) => p.idea_id === "I1") } };
+  }
+  const about = String(rec?.profile.interests ?? "").replace(/\s+/g, " ").trim(), name = /^Judging/.test(events[0]?.action ?? "") ? (goal === "startup" ? "Your startup idea" : "Your passion project") : goal === "startup" ? "Startup ideas" : "Passion-project ideas";
+  return { kind, id, title: about ? `${name}: ${about.length > 60 ? `${about.slice(0, 60).replace(/\s+\S*$/, "").replace(/[.,;:]+$/, "")}…` : about}` : name, status: rec ? "completed" : alive ? "running" : "failed", createdAt: rec?.createdAt ?? events[0]?.at ?? "", score: null, ...(rec ? { best: bestIdea(dir, rec) } : {}) };
+}
+
+/** An idea's score, counting what was reported about its test. */
+function ideaTotals(dir: string, rec: IdeaRecord) {
+  const tests = readTests(dir);
+  return (id: string) => tests.filter((t) => t.ideaId === id).at(-1)?.total ?? rec.verdict.ratings?.find((r) => r.idea_id === id)?.total ?? 0;
+}
+/** The highest score among the ideas worth testing. */
+function bestIdea(dir: string, rec: IdeaRecord): Run["best"] {
+  const total = ideaTotals(dir, rec);
+  const all = rec.verdict.picks.map((p) => ({ title: rec.ideas.find((i) => i.id === p.idea_id)?.title ?? "", total: total(p.idea_id) }));
+  return all.sort((a, b) => b.total - a.total)[0];
 }
 
 export function listRuns(limit = 30): Run[] {
@@ -76,6 +95,21 @@ export function linkJob(kind: RunKind, id: string): void {
   fs.mkdirSync(path.dirname(jobFile(job)), { recursive: true });
   fs.writeFileSync(jobFile(job), JSON.stringify({ kind, id }));
 }
+/** What the person typed, handed to the MCP server as it was, so it doesn't depend on the coordinator copying it out right. */
+const formFile = (job: string) => path.join(config.dataDir, "jobs", `${job}.form.json`);
+export function saveForm(job: string, form: object): void {
+  fs.mkdirSync(path.dirname(formFile(job)), { recursive: true });
+  fs.writeFileSync(formFile(job), JSON.stringify(form), { mode: 0o600 });
+}
+export function readForm(): Record<string, string> | null {
+  const job = process.env.RUTHLESS_JOB ?? "";
+  try {
+    return ID.audit.test(job) ? JSON.parse(fs.readFileSync(formFile(job), "utf8")) : null;
+  } catch {
+    return null;
+  }
+}
+export const dropForm = (job: string): void => fs.rmSync(formFile(job), { force: true });
 /** What the critic gets back when the office page already shows the result: nothing worth retyping. */
 export const ON_SCREEN = "Saved. The owner already sees the full result on their screen, so reply with only this word: Finished.";
 
@@ -122,7 +156,8 @@ export function ideaResult(id: string): unknown {
   const rec = dir && ideaRecord(dir);
   if (!rec) return null;
   // Built when asked for, so sessions from before there were prompts have them too
-  return { ...rec, prompts: buildIdeaPrompts(rec as unknown as IdeaPromptRecord) };
+  const tests = readTests(dir);
+  return { ...rec, criteria: RUBRICS[rec.profile.goal as IdeaGoal]?.map(({ id, label }) => ({ id, label })) ?? [], tests, prompts: buildIdeaPrompts(rec as unknown as IdeaPromptRecord, tests) };
 }
 export const recheckResult = (id: string) => { const dir = runDir("recheck", id); return dir ? readRecheck(dir) : null; };
 export function reportText(kind: RunKind, id: string): string | null {
@@ -130,7 +165,7 @@ export function reportText(kind: RunKind, id: string): string | null {
   if (!dir || kind === "fix" || kind === "recheck") return null;
   if (kind === "idea") {
     const f = path.join(dir, "ideas.md");
-    return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null;
+    return fs.existsSync(f) ? fs.readFileSync(f, "utf8") + testsMarkdown(ideaRecord(dir) ?? { ideas: [] }, readTests(dir)) : null;
   }
   const a = db.getAudit(id);
   return a?.report ? toMarkdown(JSON.parse(a.report) as AuditReport, JSON.parse(a.evidence ?? "[]") as Evidence[], id) : null;

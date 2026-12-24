@@ -12,9 +12,10 @@ import { enqueueAudit, events, queueState } from "./queue.js";
 import { buildFixPrompts, fixPromptsMarkdown } from "./report/fixPrompts.js";
 import { shareName, toShareable } from "./report/share.js";
 import { toMarkdown } from "./report/markdown.js";
-import { ask, auditPrompt, chat, currentJob, findClaude, ideaPrompt, JobError, lastUsage, shutdownJobs, startFix, startJob, stopAsking, stopJob } from "./jobs.js";
+import { ask, auditPrompt, chat, currentJob, findClaude, ideaPrompt, JobError, lastUsage, retest, shutdownJobs, startFix, startJob, stopAsking, stopJob } from "./jobs.js";
 import { applyFix, canPick, changes, FixError, getFix, pickFolder, undoFix } from "./fixes.js";
 import { pay, setPay } from "./pay.js";
+import { MAX_HAPPENED } from "./retest.js";
 import { deleteRun, getRun, ideaResult, listRuns, loadScene, recheckResult, runDir, runUsage, type RunKind } from "./runs.js";
 import { readScene } from "./scene.js";
 import { BlockedUrlError, validateAuditTarget } from "./security/urlGuard.js";
@@ -262,10 +263,12 @@ const jobFail = (res: Response, e: unknown) => {
   res.status(e instanceof JobError ? 409 : 400).json({ error: (e as Error).message });
 };
 const Short = z.string().max(600).optional();
+const BOXES: Record<string, string> = { ownIdea: "What's your idea?", interests: "What are you interested in?", skills: "What can you do?", time: "How much time do you have?", constraints: "Anything else?" };
+const tooLong = (e: z.ZodError) => { const i = e.issues.find((x) => x.code === "too_big" && BOXES[String(x.path[0])]); return i && `“${BOXES[String(i.path[0])]}” is too long. Keep it under ${(i as { maximum?: number }).maximum?.toLocaleString("en")} characters.`; };
 const NewJob = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("audit"), url: z.string().min(3).max(2000), tasks: z.array(z.string().max(300)).max(5).optional(), fresh: z.boolean().optional() }),
   z.object({ kind: z.literal("recheck"), auditId: z.string().uuid() }),
-  z.object({ kind: z.literal("idea"), goal: z.enum(["startup", "passion"]), interests: z.string().trim().min(3).max(1500), skills: Short, time: Short, constraints: Short }),
+  z.object({ kind: z.literal("idea"), goal: z.enum(["startup", "passion"]), interests: z.string().trim().min(3).max(1500).optional(), ownIdea: z.string().trim().min(15).max(1500).optional(), skills: Short, time: Short, constraints: Short }).refine((d) => d.ownIdea || d.interests),
 ]);
 
 app.get("/api/runs/:kind/:id/usage", (req, res) => res.json(runUsage(String(req.params.kind), String(req.params.id))));
@@ -280,9 +283,9 @@ app.post("/api/pay", localOnly, (req, res) => {
 
 app.post("/api/jobs", localOnly, async (req, res) => {
   const p = NewJob.safeParse(req.body);
-  if (!p.success) return void res.status(400).json({ error: req.body?.kind === "idea" ? "Tell the agents what you're interested in first." : "Enter a website address first." });
+  if (!p.success) return void res.status(400).json({ error: req.body?.kind !== "idea" ? "Enter a website address first." : tooLong(p.error) ?? ("ownIdea" in req.body ? "Describe your idea first, in a sentence or two." : "Tell the agents what you're interested in first.") });
   try {
-    if (p.data.kind === "idea") return void res.status(202).json(startJob("idea", p.data.goal === "startup" ? "Startup ideas" : "Passion-project ideas", ideaPrompt(p.data)));
+    if (p.data.kind === "idea") return void res.status(202).json(startJob("idea", p.data.ownIdea ? "Your idea" : p.data.goal === "startup" ? "Startup ideas" : "Passion-project ideas", ideaPrompt(p.data), undefined, p.data));
     if (p.data.kind === "recheck") {
       const a = db.getAudit(p.data.auditId);
       if (!a?.report) return void res.status(404).json({ error: "That audit has no result to re-check." });
@@ -370,6 +373,17 @@ app.post("/api/runs/:kind/:id/ask", localOnly, async (req, res) => {
   }
   over = true;
   res.end();
+});
+
+app.post("/api/runs/idea/:id/tests", localOnly, async (req, res) => {
+  const id = String(req.params.id);
+  const p = z.object({ ideaId: z.string().regex(/^I\d{1,2}$/), happened: z.string().trim().min(10).max(MAX_HAPPENED) }).safeParse(req.body);
+  if (!runDir("idea", id)) return void res.status(404).json({ error: "not found" });
+  if (!p.success) return void res.status(400).json({ error: String(req.body?.happened ?? "").length > MAX_HAPPENED ? `Keep it under ${MAX_HAPPENED.toLocaleString("en")} characters.` : "Say what you did, how many people you asked and what they did." });
+  let over = false;
+  res.on("close", () => { if (!over) stopAsking(); });
+  try { res.json(await retest(id, p.data.ideaId, p.data.happened)); } catch (e) { jobFail(res, e); }
+  over = true;
 });
 
 app.get("/files/:kind/:id/:file", (req, res) => {

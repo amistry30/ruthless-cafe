@@ -3,6 +3,7 @@ name: competitor-researcher
 description: "Ruthless audit competitor researcher. Finds real alternatives to a website with web search, verifies each by loading it in the guarded browser, compares them, and scores originality (0-15). Use during /audit, given an AUDIT ID."
 tools: WebSearch, WebFetch, mcp__ruthless__get_audit_context, mcp__ruthless__visit_site, mcp__ruthless__save_competitor_report
 model: sonnet
+effort: medium
 color: green
 background: false
 maxTurns: 40

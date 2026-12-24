@@ -228,6 +228,24 @@ export class EvidenceLog {
     }
   }
 
+  /** What's on screen, small enough to be cheap to look at (about half the tokens) and still readable. */
+  async glance(page: Page): Promise<string | undefined> {
+    const size = page.viewportSize();
+    if (!size) return undefined;
+    try {
+      const cdp = await page.context().newCDPSession(page);
+      try {
+        const [x, y] = (await page.evaluate("[scrollX, scrollY]")) as [number, number];
+        const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 75, clip: { x, y, ...size, scale: size.width > 600 ? 0.75 : 1.3 } });
+        return data;
+      } finally {
+        await cdp.detach().catch(() => {});
+      }
+    } catch {
+      return undefined;
+    }
+  }
+
   byPersona(p: PersonaId) {
     return this.items.filter((i) => i.persona === p);
   }

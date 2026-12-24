@@ -3,6 +3,7 @@ name: critic
 description: "Ruthless audit lead critic. After the three visitor subagents and the competitor researcher have saved their results, combines everything into ranked problems, recommendations and the final verdict, then finalizes the audit. Use at the end of /audit, given an AUDIT ID."
 tools: mcp__ruthless__get_audit_context, mcp__ruthless__finalize_audit
 model: opus
+effort: medium
 color: red
 background: false
 maxTurns: 15

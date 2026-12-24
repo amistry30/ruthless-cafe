@@ -83,6 +83,9 @@ test("full subagent audit: browse, refuse unsafe clicks, save, research, finaliz
   // skeptical visitor browses
   const open = await tools.openSession({ auditId, persona: "skeptical" });
   assert.ok(open.content.some((c) => c.type === "image"), "first screen comes with a screenshot");
+  const first = Buffer.from((open.content.find((c) => c.type === "image") as { data: string }).data, "base64");
+  const sof = first.indexOf(Buffer.from([0xff, 0xc0]));
+  assert.ok(sof > 0 && first.readUInt16BE(sof + 7) < 1100, "the visitor gets a smaller picture than the report, which costs less to look at");
   const sid = open.sessionId;
   const l1 = textOf(await tools.look({ sessionId: sid }));
   const contact = /\[(r\d+)\] link "Contact"/.exec(l1)?.[1];

@@ -13,3 +13,11 @@ code { font-size: .85em; }
 .foot { max-width: 1240px; margin: 0 auto; padding: 8px 24px 48px; }
 .shot { width: min(1100px, calc(100vw - 24px)); padding: 16px; } .shot img { max-width: 100%; height: auto; display: block; margin-top: 12px; } .shot .row { justify-content: space-between; flex-wrap: nowrap; } .shot p { margin: 0; }
 @media (max-width: 760px) { .gets { grid-template-columns: minmax(0, 1fr); gap: 2px; } .gets dd { margin-bottom: 16px; } .top nav { margin-left: 0; } }
+.sample { max-width: 860px; margin-top: 18px; } .sample h3 { font-size: 27px; margin: 18px 0 4px; } .sample > p { max-width: 68ch; } .sample .gets { grid-template-columns: 170px minmax(0, 1fr); gap: 10px 20px; }
+.says { list-style: none; padding: 0; margin: 18px 0; } .says li { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 2px 20px; margin-bottom: 8px; max-width: none; } .says .hand { font-size: 25px; line-height: 1.25; }
+#ideas, #websites { scroll-margin-top: 16px; }
+@media (max-width: 760px) { .sample .gets, .says li { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .guests.big li { grid-template-columns: 88px minmax(0, 1fr); gap: 0 16px; } }
+.phone { display: none; }
+@media (pointer: coarse) and (max-width: 900px) { .phone { display: block; } .install { display: none; } }
+.howto { padding-left: 1.3em; list-style: decimal; } .howto li { margin-bottom: 14px; max-width: 80ch; } .howto .line { margin-top: 10px; }

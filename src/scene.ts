@@ -135,15 +135,15 @@ export function sceneFromReport(r: AuditReport, evidence: Evidence[]): SceneEven
 
 // ---------------------------------------------------------------- ideas
 export interface IdeaRecord {
-  profile: { goal: string };
+  profile: { goal: string; interests?: string; ownIdea?: string };
   ideas: { id: string; title: string; pitch: string }[];
   sites: Record<string, Competitor[]>;
   research: Record<string, { idea_id: string; crowding: string; gap: string }>;
   reactions: Partial<Record<PersonaId, { idea_id: string; would_use: "yes" | "maybe" | "no"; reaction: string }[]>>;
-  verdict: { bottom_line: string; picks: { idea_id: string; why: string }[]; cut: { idea_id: string; reason: string }[] };
+  verdict: { ratings?: { idea_id: string; total?: number }[]; bottom_line: string; picks: { idea_id: string; why: string }[]; cut: { idea_id: string; reason: string }[] };
 }
 const nth = (id: string) => `Idea ${id.replace(/^I/, "")}`;
-export const ideaStart = (goal: string): SceneEvent => ({ agent: "system", type: "start", action: goal === "startup" ? "Brainstorming startup ideas" : "Brainstorming passion projects" });
+export const ideaStart = (goal: string, own = false): SceneEvent => ({ agent: "system", type: "start", action: own ? `Judging your ${goal === "startup" ? "startup idea" : "passion project"}` : goal === "startup" ? "Brainstorming startup ideas" : "Brainstorming passion projects" });
 export const ideaEvents = (ideas: IdeaRecord["ideas"]): SceneEvent[] => ideas.map((i) => ({ agent: "generator", type: "idea", ideaId: i.id, text: i.pitch, action: i.title }));
 export const crowdEvents = (research: IdeaRecord["research"][string][]): SceneEvent[] =>
   research.map((r) => ({ agent: "researcher", type: "crowd", ideaId: r.idea_id, text: r.gap, action: `${nth(r.idea_id)}: ${{ open: "nobody seems to do this", some: "some rivals", crowded: "crowded" }[r.crowding] ?? r.crowding}`, ok: r.crowding !== "crowded" }));
@@ -157,8 +157,8 @@ export const ideaVerdictEvents = (v: IdeaRecord["verdict"]): SceneEvent[] => [
 ];
 export function sceneFromIdeas(r: IdeaRecord): SceneEvent[] {
   return [
-    ideaStart(r.profile.goal),
-    { agent: "generator", type: "enter", action: "Thinking up ideas" } as SceneEvent,
+    ideaStart(r.profile.goal, !!r.profile.ownIdea),
+    { agent: "generator", type: "enter", action: r.profile.ownIdea ? "Reading your idea" : "Thinking up ideas" } as SceneEvent,
     ...ideaEvents(r.ideas),
     { agent: "researcher", type: "enter", action: "Checking what already exists" } as SceneEvent,
     ...Object.entries(r.sites).flatMap(([id, cs]) => cs.map((c) => visitEvent(c, id))),

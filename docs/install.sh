@@ -49,6 +49,10 @@ main() {
   printf '{"enabledMcpjsonServers":["ruthless"]}\n' > "$new/.claude/settings.local.json"
   (cd "$new" && export RUTHLESS_INSTALLER=1 npm_config_update_notifier=false && npm ci --omit=dev --no-audit --no-fund --loglevel=error </dev/null && npm run -s setup </dev/null) || stop "Setting it up didn't work; the reason is above. Nothing was changed."
 
+  # Something to double-click later. It only opens the cafe, from whatever folder it's in.
+  printf '%s\n' '#!/bin/bash' 'cd "$(dirname "$0")" || exit 1' 'echo "Opening Ruthless Cafe. Close this window to close the cafe."' 'exec npm run -s cafe' > "$new/Open Ruthless Cafe.command"
+  chmod 755 "$new/Open Ruthless Cafe.command"
+
   if [ -e "$home" ]; then
     old="$home-old-$(date +%Y%m%d%H%M%S)"
     mv "$home" "$old"
@@ -61,7 +65,13 @@ main() {
   trap - EXIT
 
   say ""
-  say "Ruthless Cafe is ready. To open it again later, paste:"
+  say "Ruthless Cafe is ready."
+  if [ "$(uname -s)" = Darwin ]; then
+    say "To open it again later, double-click \"Open Ruthless Cafe\" in $home."
+    say "Or paste:"
+  else
+    say "To open it again later, paste:"
+  fi
   say "  cd \"$home\" && npm run cafe"
   say "To close it, press Control-C in this window."
   say ""
