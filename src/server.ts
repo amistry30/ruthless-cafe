@@ -14,6 +14,7 @@ import { shareName, toShareable } from "./report/share.js";
 import { toMarkdown } from "./report/markdown.js";
 import { ask, auditPrompt, chat, currentJob, findClaude, ideaPrompt, JobError, lastUsage, shutdownJobs, startFix, startJob, stopAsking, stopJob } from "./jobs.js";
 import { applyFix, canPick, changes, FixError, getFix, pickFolder, undoFix } from "./fixes.js";
+import { pay, setPay } from "./pay.js";
 import { deleteRun, getRun, ideaResult, listRuns, loadScene, recheckResult, runDir, runUsage, type RunKind } from "./runs.js";
 import { readScene } from "./scene.js";
 import { BlockedUrlError, validateAuditTarget } from "./security/urlGuard.js";
@@ -269,7 +270,13 @@ const NewJob = z.discriminatedUnion("kind", [
 
 app.get("/api/runs/:kind/:id/usage", (req, res) => res.json(runUsage(String(req.params.kind), String(req.params.id))));
 
-app.get("/api/jobs/current", (_req, res) => res.json({ enabled: onlyMe, installed: onlyMe && !!findClaude(), canPick: onlyMe && canPick, job: onlyMe ? currentJob() : null, usage: lastUsage() }));
+app.get("/api/jobs/current", (_req, res) => res.json({ enabled: onlyMe, installed: onlyMe && !!findClaude(), canPick: onlyMe && canPick, job: onlyMe ? currentJob() : null, usage: lastUsage(), pay: onlyMe ? pay() : null }));
+
+app.post("/api/pay", localOnly, (req, res) => {
+  const p = z.object({ with: z.enum(["plan", "key"]), key: z.string().max(400).optional(), forget: z.boolean().optional() }).safeParse(req.body);
+  if (!p.success) return void res.status(400).json({ error: "Choose how to pay first." });
+  try { res.json(setPay(p.data)); } catch (e) { res.status(400).json({ error: (e as Error).message }); }
+});
 
 app.post("/api/jobs", localOnly, async (req, res) => {
   const p = NewJob.safeParse(req.body);

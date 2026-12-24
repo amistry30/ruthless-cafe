@@ -13,7 +13,9 @@ const has = (w: string) => input.includes(`FAKE:${w}`);
 fs.appendFileSync(process.env.FAKE_LOG!, `${JSON.stringify({ args, input, key: process.env.ANTHROPIC_API_KEY ?? null })}\n`);
 const limit = (extra: object) => say({ type: "rate_limit_event", rate_limit_info: { status: "allowed", resetsAt: 1798018200, isUsingOverage: false, unifiedWindows: { five_hour: { utilization: 0.35 }, seven_day: { utilization: 0.22 } }, ...extra } });
 
-if (has("login")) finish("Not logged in · Please run /login", true);
+if (has("badkey")) finish("Invalid API key · Fix external API key", true);
+else if (has("budget")) { say({ type: "result", subtype: "error_max_budget_usd", is_error: true }); process.exitCode = 1; }
+else if (has("login")) finish("Not logged in · Please run /login", true);
 else if (has("limit")) { limit({}); finish("You've hit your session limit", true); }
 else if (has("chatty")) finish("Which city are you in?");
 else if (args.includes("--restricted")) {

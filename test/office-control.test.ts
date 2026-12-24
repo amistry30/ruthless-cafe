@@ -142,6 +142,52 @@ test("problems are explained, and paid usage is never touched", async () => {
   assert.equal((await post("/api/jobs", { kind: "audit", url: "http://169.254.169.254/" })).status, 400);
 });
 
+test("paying with your own API key: only when chosen, never shown again, and back to the plan", async () => {
+  const key = ["sk", "ant", "test", "0123456789abcdefghijWXYZ"].join("-"), saved = path.join(dataDir, "pay.json");
+  assert.equal((await post("/api/pay", { with: "key", key }, { origin: "https://evil.example" })).status, 403);
+  assert.equal((await post("/api/pay", { with: "key" })).status, 400, "there's no key yet");
+  assert.equal((await post("/api/pay", { with: "key", key: "hunter2 --flag" })).status, 400);
+  assert.ok(!fs.existsSync(saved));
+
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await page.addInitScript("localStorage.setItem('ruthless-welcome', '1')");
+  await page.goto(`${base}/#/`);
+  await page.getByText("Change how you pay").click();
+  assert.ok(await page.getByLabel("My Claude plan").isChecked(), "the plan is the default");
+  assert.ok(!(await page.getByLabel(/^API key/).isVisible()));
+  await page.getByLabel("My own API key").check();
+  await page.getByLabel(/^API key/).fill(key);
+  assert.deepEqual((await runAxe(page)).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`), []);
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByText("ending in WXYZ. A run costs real money").waitFor();
+  await page.locator("#provider", { hasText: "Paid with your API key" }).waitFor();
+  assert.ok(!(await page.content()).includes(key) && !JSON.stringify(await get("/api/jobs/current")).includes(key), "the page never gets it back");
+  assert.equal(fs.statSync(saved).mode & 0o777, 0o600);
+
+  await idea("chess FAKE:budget");
+  assert.match((await ended()).message, /\$5 safety limit/);
+  await idea("chess FAKE:badkey");
+  assert.match((await ended()).message, /didn't accept your API key/);
+  const run = calls().at(-1);
+  assert.equal(run.key, key);
+  assert.equal(run.args[run.args.indexOf("--max-budget-usd") + 1], "5");
+  assert.ok(!run.args.join(" ").includes(key), "other programs can read a command line, so it's not in there");
+
+  await page.reload();
+  await page.getByText("Change how you pay").click();
+  await page.getByLabel("My Claude plan").check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByText("Saved. Runs now use your Claude plan.").waitFor();
+  await idea("chess FAKE:chatty");
+  await ended();
+  assert.equal(calls().at(-1).key, null);
+  assert.ok(!calls().at(-1).args.includes("--max-budget-usd"));
+  await page.getByRole("button", { name: "Remove my key" }).click();
+  await page.getByText("Your key is removed").waitFor();
+  assert.ok(!fs.readFileSync(saved, "utf8").includes("sk-ant"));
+  await page.close();
+});
+
 test("one run at a time, and Stop ends everything it started", async () => {
   assert.equal((await idea("chess FAKE:hang")).status, 202);
   assert.equal((await idea("golf")).status, 409);

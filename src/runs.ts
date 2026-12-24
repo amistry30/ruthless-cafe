@@ -80,7 +80,7 @@ export function linkJob(kind: RunKind, id: string): void {
 export const ON_SCREEN = "Saved. The owner already sees the full result on their screen, so reply with only this word: Finished.";
 
 /** What one run used. fiveHour is the share of the plan's 5-hour limit that went during it (0 to 1). */
-export interface RunUsage { fiveHour: number | null; read: number; reread: number; written: number; listPrice: number; models: string[] }
+export interface RunUsage { fiveHour: number | null; read: number; reread: number; written: number; listPrice: number; byKey?: boolean; models: string[] }
 export const saveRunUsage = (kind: RunKind, id: string, u: RunUsage): void => { const d = runDir(kind, id); if (d) fs.writeFileSync(path.join(d, "usage.json"), JSON.stringify(u, null, 2)); };
 export function runUsage(kind: string, id: string): RunUsage | null {
   try {

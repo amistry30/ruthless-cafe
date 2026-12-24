@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { config } from "./config.js";
 import { officeFixerPrompt, RECHECK_TOOLS, recheckerPrompt } from "./agents/templates.js";
 import { createFix, finishFix, siteCopy } from "./fixes.js";
+import { MAX_RUN_USD, payingKey } from "./pay.js";
 import { recordScene } from "./scene.js";
 import { failRun, getRun, linkedRun, reportText, runDir, saveRunUsage, type RunKind, type RunUsage } from "./runs.js";
 
@@ -46,10 +47,14 @@ export function findClaude(): string | null {
   return null;
 }
 
-/** Without these, Claude Code uses the person's own plan. With an API key it would bill the key instead. */
-function childEnv(): NodeJS.ProcessEnv {
+/**
+ * Claude Code bills any API key it finds in its environment instead of the plan. So a key left lying
+ * around is taken out, and only the one the person chose to pay with (see pay.ts) is put in.
+ */
+function childEnv(key: string | null): NodeJS.ProcessEnv {
   const env = { ...process.env };
   for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_COMPAT_API_KEY", "APP_ACCESS_TOKEN"]) delete env[k];
+  if (key) env.ANTHROPIC_API_KEY = key;
   return env;
 }
 
@@ -89,7 +94,13 @@ export const recheckArgs = (jobId: string): string[] => [
 ];
 
 /** Turns Claude Code's own wording into what the person can do about it. */
-export function explain(text: string): string {
+export function explain(text: string, byKey = false): string {
+  if (byKey) {
+    if (/max_budget/i.test(text)) return `This run reached the $${MAX_RUN_USD} safety limit for API keys, so it was stopped.`;
+    if (/credit balance|billing/i.test(text)) return "Your API key has run out of credit. Add some in the Claude Console, or change how you pay to your Claude plan.";
+    if (/api.?key|authentication|not logged in|\b401\b/i.test(text)) return "Anthropic didn't accept your API key. Check it under Change how you pay, on the front page.";
+    if (/rate.?limit|\b429\b/i.test(text)) return "Anthropic is limiting how fast your API key can be used. Wait a few minutes, then try again.";
+  }
   if (/not logged in|\/login|invalid api key|authentication|oauth/i.test(text)) return "Claude Code isn't signed in. Open Terminal, type claude, sign in, then try again.";
   if (/limit reached|usage limit|hit your .*limit|out of .*usage|rate.?limit/i.test(text)) return `You've reached your Claude usage limit${usage.resetsAt ? `. It resets ${new Date(usage.resetsAt).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}` : ""}. Nothing extra was charged.`;
   const t = text.replace(/\s+/g, " ").trim();
@@ -101,10 +112,11 @@ interface ModelUse { inputTokens?: number; outputTokens?: number; cacheReadInput
 interface StreamLine { modelUsage?: Record<string, ModelUse>; message?: { content?: Block[] | string }; type?: string; subtype?: string; is_error?: boolean; result?: string; event?: { type?: string; delta?: { type?: string; text?: string } }; rate_limit_info?: { status?: string; isUsingOverage?: boolean; resetsAt?: number; unifiedWindows?: Record<string, { utilization?: number; resetsAt?: number }> } }
 
 /** Starts Claude Code with the text on stdin and hands over each line it prints. Never goes through a shell. */
-function runClaude(args: string[], input: string, onLine: (l: StreamLine) => void, cwd = root): { child: ChildProcess; done: Promise<{ code: number | null; error: string; spent: boolean }> } {
+function runClaude(args: string[], input: string, onLine: (l: StreamLine) => void, cwd = root): { child: ChildProcess; done: Promise<{ code: number | null; error: string; spent: boolean }>; byKey: boolean } {
   const bin = findClaude();
   if (!bin) throw new JobError("Claude Code isn't installed on this computer. Install it from https://claude.com/claude-code, then try again.");
-  const child = spawn(bin, args, { cwd, env: childEnv(), stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32" });
+  const key = payingKey();
+  const child = spawn(bin, key ? [...args, "--max-budget-usd", String(MAX_RUN_USD)] : args, { cwd, env: childEnv(key), stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32" });
   let buf = "", err = "", failure = "", spent = false;
   child.stdin!.on("error", () => {});
   child.stdin!.end(input);
@@ -134,7 +146,7 @@ function runClaude(args: string[], input: string, onLine: (l: StreamLine) => voi
     child.on("error", (e) => resolve({ code: -1, error: e.message, spent }));
     child.on("close", (code) => resolve({ code: failure ? code || 1 : code, error: spent ? "usage limit" : failure || (code ? err : ""), spent }));
   });
-  return { child, done };
+  return { child, done, byKey: !!key };
 }
 
 /** Claude Code, its MCP server and that server's browsers all go: politely first, so browsers close properly. */
@@ -172,10 +184,10 @@ export function currentJob(): Job | null {
 const mustBeFree = () => { if (current?.status === "running") throw new JobError("The agents are already working. Wait for them to finish, or press Stop."); };
 
 /** Before and after are only comparable inside the same 5-hour window. */
-function sumUsage(models: Record<string, ModelUse>, before: Usage | null, now: Usage): RunUsage {
+function sumUsage(models: Record<string, ModelUse>, before: Usage | null, now: Usage, byKey: boolean): RunUsage {
   const sum = (k: keyof ModelUse) => Object.values(models).reduce((n, m) => n + (m[k] ?? 0), 0);
-  const same = before?.fiveHour != null && now.fiveHour != null && before.resetsAt === now.resetsAt && now.fiveHour >= before.fiveHour;
-  return { fiveHour: same ? now.fiveHour! - before!.fiveHour! : null, read: sum("inputTokens") + sum("cacheCreationInputTokens"), reread: sum("cacheReadInputTokens"), written: sum("outputTokens"), listPrice: sum("costUSD"), models: Object.keys(models) };
+  const same = !byKey && before?.fiveHour != null && now.fiveHour != null && before.resetsAt === now.resetsAt && now.fiveHour >= before.fiveHour;
+  return { fiveHour: same ? now.fiveHour! - before!.fiveHour! : null, read: sum("inputTokens") + sum("cacheCreationInputTokens"), reread: sum("cacheReadInputTokens"), written: sum("outputTokens"), listPrice: sum("costUSD"), byKey, models: Object.keys(models) };
 }
 
 interface Work { args: string[]; cwd?: string; runId?: string; onLine?: (l: StreamLine) => void; onSuccess?: (result: string) => void }
@@ -184,7 +196,7 @@ export function startJob(kind: RunKind, title: string, prompt: string, work?: Wo
   const id = randomUUID();
   const args = work?.args ?? (kind === "recheck" ? recheckArgs(id) : jobArgs(id));
   let last = "", used: Record<string, ModelUse> | undefined, before: Usage | null = null;
-  const { child, done } = runClaude(args, prompt, (l) => {
+  const { child, done, byKey } = runClaude(args, prompt, (l) => {
     if (l.type === "result") { last = l.result ?? ""; used = l.modelUsage; }
     if (l.type === "rate_limit_event") before ??= { ...usage };
     work?.onLine?.(l);
@@ -198,9 +210,9 @@ export function startJob(kind: RunKind, title: string, prompt: string, work?: Wo
     if (finished) job.status = "done";
     else if (job.status !== "stopped") {
       job.status = "failed";
-      job.message = code === 0 ? (last ? `The agents stopped early and said: ${line(last).slice(0, 400)}` : "The agents finished without a result.") : explain(error);
+      job.message = code === 0 ? (last ? `The agents stopped early and said: ${line(last).slice(0, 400)}` : "The agents finished without a result.") : explain(error, byKey);
     }
-    if (used && job.runId) saveRunUsage(kind, job.runId, sumUsage(used, before, usage));
+    if (used && job.runId) saveRunUsage(kind, job.runId, sumUsage(used, before, usage, byKey));
     if (!finished && job.runId) failRun(kind, job.runId, job.status === "stopped" ? "Stopped" : job.message);
   });
   return currentJob()!;
@@ -282,7 +294,7 @@ export async function ask(kind: RunKind, id: string, question: string, onText: (
   const before = chat(kind, id);
   const input = `<report>\n${report}\n</report>\n${before.slice(-6).map((x) => `\nOwner: ${x.q}\nYou: ${x.a}\n`).join("")}\nOwner: ${question}`;
   let answer = "";
-  const { child, done } = runClaude(
+  const { child, done, byKey } = runClaude(
     ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--no-session-persistence", "--strict-mcp-config", "--tools", "", "--disable-slash-commands", "--permission-mode", "dontAsk", "--model", "sonnet", "--system-prompt", ASK_PROMPT],
     input,
     (l) => {
@@ -293,7 +305,7 @@ export async function ask(kind: RunKind, id: string, question: string, onText: (
   asking = child;
   try {
     const { error } = await done;
-    if (!answer) throw new JobError(explain(error));
+    if (!answer) throw new JobError(explain(error, byKey));
     fs.writeFileSync(path.join(runDir(kind, id)!, CHAT), JSON.stringify([...before, { q: question, a: answer, at: new Date().toISOString() }], null, 2));
     return answer;
   } finally {

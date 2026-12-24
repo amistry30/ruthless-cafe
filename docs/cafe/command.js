@@ -1,19 +1,20 @@
 // The controls around the cafe: start a run, read what came out of it, ask about it.
 import { fixForm } from "./fix.js";
+import { payWith } from "./pay.js";
 import { esc, promptBlock, showSummary } from "./report.js";
 
 const SAVED = "ruthless-idea-form";
 const load = () => { try { return JSON.parse(localStorage.getItem(SAVED)) ?? {}; } catch { return {}; } };
 
 /** The form on the front page. `update` is called with the server's state every couple of seconds. */
-export function command(el, api, state) {
-  let kind = "audit", shown = "";
+export function command(el, api, state, paid) {
+  let kind = "audit", shown = "", way = state.pay;
   if (!state.enabled) {
     el.innerHTML = `<p class="notice">The visitors can only be started from the computer Ruthless runs on. You can still <a href="#/sites">read past grades</a>.</p>`;
     return { update() {} };
   }
   if (!state.installed) {
-    el.innerHTML = `<p class="notice"><b>Claude Code isn't installed on this computer.</b> The visitors run on it, using your Claude plan. <a href="https://claude.com/claude-code">Install it</a>, sign in once by typing <code>claude</code> in Terminal, then reload this page.</p>`;
+    el.innerHTML = `<p class="notice"><b>Claude Code isn't installed on this computer.</b> The visitors run on it, using your Claude plan or your own API key. <a href="https://claude.com/claude-code">Install it</a>, sign in once by typing <code>claude</code> in Terminal, then reload this page.</p>`;
     return { update() {} };
   }
   const f = load();
@@ -32,8 +33,9 @@ export function command(el, api, state) {
         <label for="o-constraints">Anything else? <span class="hint">budget, who you can reach, things to avoid; optional</span></label><input id="o-constraints" type="text" value="${esc(f.constraints)}">
         <p><button class="primary">Start</button></p>`}
         <p class="error" role="alert"></p>
-        <p class="small muted" style="margin-bottom:0">${kind === "audit" ? "Usually takes 4 to 10 minutes" : "Usually takes about 5 minutes"} and uses your Claude plan, never paid extra usage.</p>
-      </form></div>`;
+        <p class="small muted" style="margin-bottom:0">${kind === "audit" ? "Usually takes 4 to 10 minutes" : "Usually takes about 5 minutes"}.</p>
+      </form><div class="pay"></div></div>`;
+    payWith(el.querySelector(".pay"), api, way, async () => { way = (await paid()).pay; });
     el.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { kind = b.dataset.kind; draw(); el.querySelector(`[data-kind="${kind}"]`).focus(); }));
     el.querySelector("form").onsubmit = submit;
   };

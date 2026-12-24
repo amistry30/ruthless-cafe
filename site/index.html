@@ -25,7 +25,7 @@
         <p>Three hard-to-please visitors sit down and try to use it. Then they tell you where they got lost, what got on their nerves and what to fix first.</p>
         <p>They don't know you, and they won't be nice about it.</p>
         <p class="row"><a class="btn primary" href="#get">Get the cafe</a><a class="btn" href="report.html">Read an example report</a></p>
-        <p class="small muted">Free. It runs on your own computer and uses your own Claude plan.</p>
+        <p class="small muted">Free. It runs on your own computer and uses your own Claude plan or API key.</p>
       </div>
       <div><div id="replay"><img src="cafe.png" alt="A pixel-art cafe where three visitors sit at their tables, each looking at a website" width="1584" height="1056"></div>
         <p class="small muted under">A replay of a real run. The canoe business is <a href="example/index.html">made up</a>, and its website is bad on purpose. What the visitors say about it isn't scripted.</p></div>
@@ -52,7 +52,7 @@
       <ul>
         <li>A Mac or a Linux computer. Windows hasn't been tested yet.</li>
         <li><a href="https://nodejs.org/en/download" rel="noopener noreferrer">Node.js</a>, version 22.13 or newer.</li>
-        <li><a href="https://code.claude.com/docs/en/setup" rel="noopener noreferrer">Claude Code</a>, signed in with your own paid Claude plan.</li>
+        <li><a href="https://code.claude.com/docs/en/setup" rel="noopener noreferrer">Claude Code</a>, signed in with your own paid Claude plan. An Anthropic API key works too, but costs money for every run.</li>
       </ul>
       <h3>Then paste this into your Terminal</h3>
       <div class="line"><pre class="prompt" id="cmd" tabindex="0">curl -fsSL https://amistry30.github.io/ruthless-cafe/install.sh | bash</pre><button data-copy="cmd" class="copybtn">Copy</button></div>
@@ -64,7 +64,7 @@
     <h2>Good to know</h2>
     <dl class="gets">
       <dt>The visitors aren't real people</dt><dd>They're played by AI. Treat what they say as a tough first opinion, and still ask real people before you change anything big.</dd>
-      <dt>What it uses</dt><dd>Grading a site takes about 4 to 10 minutes and counts toward your Claude plan's limits. Afterwards the cafe shows how much it used. It stops if your plan starts charging for extra usage.</dd>
+      <dt>What it uses</dt><dd>Grading a site takes about 4 to 10 minutes and counts toward your Claude plan's limits. Afterwards the cafe shows how much it used. It stops if your plan starts charging for extra usage. With an API key, a run usually costs about $1.</dd>
       <dt>What stays with you</dt><dd>Your reports and screenshots are saved on your computer. To judge a site, its pages and screenshots are sent to Claude, like anything else you do in Claude Code. This page has no accounts, cookies or tracking.</dd>
       <dt>What it won't do</dt><dd>The visitors never buy anything, send messages or fill in a form for real. Only grade sites you're allowed to test.</dd>
       <dt>Something broken?</dt><dd><a href="https://github.com/amistry30/ruthless-cafe/issues" rel="noopener noreferrer">Tell me about it on GitHub</a>. For a security problem, <a href="https://github.com/amistry30/ruthless-cafe/security/advisories/new" rel="noopener noreferrer">report it privately</a> instead.</dd>

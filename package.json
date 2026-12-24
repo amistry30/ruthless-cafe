@@ -1,6 +1,6 @@
 {
   "name": "ruthless",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Ruthless — AI human-experience website critic",
   "scripts": {
     "dev": "NODE_OPTIONS=--no-warnings=ExperimentalWarning tsx watch src/server.ts",

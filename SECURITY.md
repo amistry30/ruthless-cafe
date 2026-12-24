@@ -8,5 +8,6 @@ What the cafe is meant to guarantee:
 - **The audit browser reaches only public websites.** It can't open anything on your computer or home network, and it never submits real forms, pays or sends messages.
 - **The AI visitors can't touch your computer.** They have no command line and no file access. The one that fixes code works on a copy, and you approve its changes.
 - **It never sees your Claude login.** It starts the Claude Code you installed, which handles signing in itself.
+- **An API key stays put.** If you choose to pay with one, it's saved only on your computer, handed only to your Claude Code, and never sent back to the page.
 
 Anything that breaks one of these is worth reporting. The details are under [Security and safe testing](README.md#security-and-safe-testing).

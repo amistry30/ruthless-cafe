@@ -120,7 +120,7 @@ export function showSummary(el, a, { rerun, recheck }) {
     ${a.prompts ? promptBlock(a.prompts.combined.prompt, "Copy prompt: fix the top problems") : ""}
     <p id="copystatus" class="sr-only" aria-live="polite"></p>
     <div class="row" style="margin-top:14px"><a class="btn" href="#/audit/${a.id}">Read the full report</a><a class="btn" href="/api/audits/${a.id}/share" title="One file with the pictures inside. Opens in any browser.">Download to share</a>${rerun ? `<button id="rerun">Grade it again</button>` : ""}${recheck ? `<button id="recheck">Check my fixes</button>` : ""}</div>
-    ${recheck ? `<p class="small muted">Check my fixes: once your changes are online, one visitor looks at whether these problems are gone. It uses much less of your plan than grading again, and gives no new score.</p>` : ""}
+    ${recheck ? `<p class="small muted">Check my fixes: once your changes are online, one visitor looks at whether these problems are gone. It uses much less than grading again, and gives no new score.</p>` : ""}
     <p id="rerr" class="error" role="alert"></p><div class="fixhere"></div></div>`;
   wireRerun(el, a, rerun);
   wireRerun(el, a, recheck, "#recheck");

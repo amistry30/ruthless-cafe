@@ -71,7 +71,7 @@ export const stateAt = (kind, events, n) => events.slice(0, n).reduce(apply, ini
 async function showUsage(api) {
   const j = await api("/api/jobs/current").catch(() => ({ enabled: false }));
   const el = document.querySelector("#provider"), p = (n) => `${Math.round(n * 100)}%`;
-  if (el) el.textContent = !j.enabled ? "Watching only" : j.usage?.fiveHour != null ? `Claude usage: ${p(j.usage.fiveHour)} of 5-hour limit${j.usage.week != null ? `, ${p(j.usage.week)} of weekly` : ""}` : "Uses your Claude plan";
+  if (el) el.textContent = !j.enabled ? "Watching only" : j.pay?.with === "key" ? "Paid with your API key" : j.usage?.fiveHour != null ? `Claude usage: ${p(j.usage.fiveHour)} of 5-hour limit${j.usage.week != null ? `, ${p(j.usage.week)} of weekly` : ""}` : "Uses your Claude plan";
   return j;
 }
 
@@ -96,7 +96,7 @@ export async function renderOffice({ main, api, openShot, ready, replay }, kind,
       main.querySelector("#gone").textContent = `Deleted ${b.dataset.name}.`;
       main.querySelector("#past").focus({ preventScroll: true });
     });
-    const panel = command(main.querySelector(".command"), api, jobs);
+    const panel = command(main.querySelector(".command"), api, jobs, () => showUsage(api));
     const view = stage(main.querySelector("canvas"), { calm, idle: true, image: () => null });
     view.set(initial("idle"));
     const bar = main.querySelector(".controls");
@@ -163,7 +163,7 @@ export async function renderOffice({ main, api, openShot, ready, replay }, kind,
     if (!u) { if (tries > 0) setTimeout(() => showUsed(tries - 1), 2000); return; }
     const n = (x) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)} million` : x >= 1000 ? `${Math.round(x / 1000)},000` : String(x));
     const share = u.fiveHour == null ? "" : u.fiveHour < 0.01 ? "This run used less than 1% of your 5-hour limit. " : `Your 5-hour limit went up by about ${Math.round(u.fiveHour * 100)}% during this run, counting anything else you did with Claude. `;
-    $(".used").textContent = `${share}Tokens: ${n(u.read)} read, ${n(u.reread)} re-read at a much lower cost, ${n(u.written)} written.`;
+    $(".used").textContent = `${u.byKey ? `This run cost about $${u.listPrice.toFixed(2)} on your API key. ` : share}Tokens: ${n(u.read)} read, ${n(u.reread)} re-read at a much lower cost, ${n(u.written)} written.`;
     showUsage(api);
   }
   const failed = (why) => { $(".result").innerHTML = `<div class="notice"><b>This run didn't finish.</b> ${esc(why || "")}</div>`; };
