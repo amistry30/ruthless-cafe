@@ -28,13 +28,13 @@ Both share the same browser engine, safety guards, scoring, database and dashboa
 
 ## Quick start
 
-You need [Node.js](https://nodejs.org) 22.13 or newer and [Claude Code](https://claude.com/claude-code), signed in once by typing `claude`. On a Mac or Linux, paste this into a terminal ([read the script first](site/install.sh)):
+You need a paid Claude plan. On a Mac or Linux, paste this into a terminal ([read the script first](site/install.sh)):
 
 ```bash
 curl -fsSL https://amistry30.github.io/ruthless-cafe/install.sh | bash
 ```
 
-It puts the cafe in a folder called `Ruthless-Cafe` and opens it. On a Mac, double-click **Open Ruthless Cafe** in that folder to open it again. Paste the line again to update; your past runs are kept. If you downloaded the code yourself instead, run this once in its folder:
+It puts the cafe in a folder called `Ruthless-Cafe` and opens it. If [Claude Code](https://claude.com/claude-code) is missing, it asks before running Anthropic's installer. If [Node.js](https://nodejs.org) 22.13 or newer is missing, it keeps a copy inside the cafe's folder. On a Mac, double-click **Open Ruthless Cafe** in that folder to open it again. Paste the line again to update; your past runs are kept. If you downloaded the code yourself instead, you need both of those installed. Run this once in its folder:
 
 ```bash
 npm install && npm run setup

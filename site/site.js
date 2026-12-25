@@ -23,5 +23,18 @@ function openShot(src, caption) {
   shot.showModal();
 }
 
-const run = await fetch("replay/run.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-if (run) await renderOffice({ main: document.querySelector("#replay"), replay: "replay/", openShot, api: async (p) => (p.endsWith("/scene") ? run : { enabled: false }) }, "audit", run.id);
+// Two saved runs, shown one at a time by the cafe's own code
+const which = document.querySelector("#which"), FOLDER = { idea: "replay-idea/", audit: "replay/" };
+let stop, asked;
+async function play(kind) {
+  asked = kind;
+  const run = await fetch(`${FOLDER[kind]}run.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!run || asked !== kind) return;
+  stop?.();
+  stop = await renderOffice({ main: document.querySelector("#replay"), replay: FOLDER[kind], openShot, api: async (p) => (p.endsWith("/scene") ? run : { enabled: false }) }, kind, run.id);
+  which.hidden = false;
+  for (const b of which.children) b.setAttribute("aria-pressed", b.dataset.run === kind);
+  for (const p of document.querySelectorAll("[data-about]")) p.hidden = p.dataset.about !== kind;
+}
+which.onclick = (e) => { if (e.target.dataset.run) play(e.target.dataset.run); };
+await play("idea");

@@ -25,12 +25,16 @@
         <p><b>Have an idea?</b> Find out what's wrong with it before you build it.</p>
         <p><b>No idea yet?</b> Say what you're into and get eight, already criticized.</p>
         <p><b>Have a website?</b> Watch three hard-to-please visitors try to use it.</p>
+        <p class="phone">It runs on a Mac or Linux computer, not on a phone.</p>
         <p class="phone small"><button id="send" class="primary">Send this page to my computer</button> <span id="sent" role="status"></span></p>
         <p class="row"><a class="btn primary install" href="#get">Install it (Mac or Linux)</a><a class="btn" href="#ideas">See an example</a></p>
-        <p class="small muted">It's a program for your computer, so there's no box to type in here. The program is free, but it runs on Claude, an AI service: you need a paid Claude plan, or you pay Anthropic about $1 a run. Not for phones, and not tested on Windows.</p>
+        <p class="small muted">A free program for your computer, so there's no box to type in here. The visitors are played by Claude, Anthropic's AI, and that part isn't free: you need a paid Claude plan, from $20 a month, or you pay about $1 a run. No Windows version yet.</p>
+        <p class="small muted">Made by one student, <a href="https://github.com/amistry30" rel="noopener noreferrer">amistry30</a>. <a href="#who">More about that</a></p>
       </div>
       <div><div id="replay"><img src="cafe.png" alt="A pixel-art cafe where three visitors sit at their tables, each looking at a website" width="1584" height="1056"></div>
-        <p class="small muted under">A replay of a real run. The canoe business is <a href="example/index.html">made up</a>, and its website is bad on purpose. What the visitors say about it isn't scripted.</p></div>
+        <p id="which" class="row" role="group" aria-label="Replay to watch" hidden><button data-run="idea" aria-pressed="true">Judging an idea</button><button data-run="audit" aria-pressed="false">Grading a website</button></p>
+        <p class="small muted under" data-about="idea" hidden>A replay of a real run, sped up. A made-up soccer coach wants to charge $3 a month for a page where parents swap snack and carpool turns. What everyone says about it isn't scripted. Real products' names were taken out.</p>
+        <p class="small muted under" data-about="audit">A replay of a real run. The canoe business is <a href="example/index.html">made up</a>, and its website is bad on purpose. What the visitors say about it isn't scripted.</p></div>
     </div>
 
     <h2>Meet the visitors</h2>
@@ -40,7 +44,7 @@
     <h2 id="ideas">What they do to ideas</h2>
     <p>One idea from a real run. The person is made up; the idea and everything said about it aren't scripted, only shortened.</p>
     <div class="card sample">
-      <h3>Sunday Schedule Repair <span class="muted small">14 out of 20, the best of eight</span></h3>
+      <h3>Sunday Schedule Repair <span class="muted small">the critic's score: 14 out of 20, the best of eight ideas</span></h3>
       <p>When a team can't play or a gym slot disappears, the organizer enters that one change and sees up to three repaired schedules that move as few games as possible.</p>
       <ul class="says">
         <li><b>Inexperienced</b><span class="hand">“What do I click, and what if I load the wrong file?”</span></li>
@@ -48,24 +52,26 @@
         <li><b>Skeptical</b><span class="hand">“I already pay for an app. Why pay for a second thing?”</span></li>
       </ul>
       <dl class="gets">
-        <dt>What they told the cafe</dt><dd>“The work behind running a 12-team rec basketball league. The organizer spends 4 hours every Sunday fixing the schedule by text and pays $50 a month for an app he hates.”</dd>
         <dt>Biggest risk</dt><dd>The 4 hours may be spent waiting for captains to answer, not working out the schedule. If so, a perfect list of swaps saves almost nothing.</dd>
+      </dl>
+      <details><summary>Read the rest of the verdict</summary><dl class="gets">
+        <dt>What they told the cafe</dt><dd>“The work behind running a 12-team rec basketball league. The organizer spends 4 hours every Sunday fixing the schedule by text and pays $50 a month for an app he hates.”</dd>
         <dt>Test it this week</dt><dd>Ask six organizers for the schedule and texts from their last messy game day. Repair each one by hand, then offer to do their next four game days for $25. No software yet.</dd>
         <dt>Stop if</dt><dd>Fewer than 3 hand anything over, or nobody accepts the $25 offer.</dd>
         <dt>Why 14</dt><dd>Four things get up to 5 points each: how much the problem hurts, whether you can reach the people who have it, what rivals leave open, and whether you can build it. 3 is good and 5 is rare, so 14 is a strong score.</dd>
-      </dl>
+      </dl></details>
     </div>
-    <p>The cafe came up with this one, and cut six of the other seven. Bring your own idea and it's judged next to three changed versions of it, in case one of them is better. Try the test, tell the critic what happened, and the idea gets a new score, which can go down. When you're ready to build, there's a prompt to paste into Claude Code, Anthropic's coding tool.</p>
+    <p>The cafe came up with eight ideas for this person, cut six and kept two. This one scored highest. Bring your own idea and it's judged next to three changed versions of it, in case one of them is better. Try the test, tell the critic what happened, and the idea gets a new score, which can go down. When you're ready to build, there's a prompt to paste into Claude Code, Anthropic's coding tool.</p>
 
     <h2 id="websites">What they do to websites</h2>
     <dl class="gets">
       <dt>A score out of 100</dt><dd>Strict on purpose, so an ordinary site lands in the middle. Grade it again after your changes to see whether the score moved.</dd>
       <dt>Problems you can see</dt><dd>Each one says what happened and what a visitor was thinking, with a screenshot, so you can check it yourself.</dd>
       <dt>A way to fix them</dt><dd>Copy a prompt into Claude Code, or let the cafe change a copy of your code. You look through the changes before any of them reach your folder.</dd>
-      <dt>A report to pass on</dt><dd>One file you can email to whoever looks after the site. <a href="report.html">Here's an example</a>.</dd>
+      <dt>A report to pass on</dt><dd>One file you can email to whoever looks after the site. Here's one for <a href="report.html">a bad website, made up for the purpose</a>, and one for <a href="own-report.html">this very page</a>.</dd>
     </dl>
 
-    <p><b>It isn't kind to its own page either.</b> The cafe gave this one 61 out of 100. The visitors wanted to know what it costs, whether it works on their computer and who made it, before being told to install anything. Now it says so.</p>
+    <p><b>It isn't kind to its own page either.</b> The cafe gave this one <b>62 out of 100</b>, or “Mediocre”. Its main complaint: you have to install the cafe before you can try it, and that's still true. <a href="own-report.html">Read what it said about this page</a>, including the similar sites it found.</p>
 
     <h2>Why not just ask a chatbot?</h2>
     <p>You can, and for a quick opinion you should. It's cheaper. The cafe is for when you want more than one:</p>
@@ -78,16 +84,15 @@
 
     <section id="get" class="card" aria-labelledby="get-h" tabindex="-1">
       <h2 id="get-h">Install it</h2>
-      <p>For a Mac or a Linux computer. Windows hasn't been tested yet. The first two steps are quick if you already have them.</p>
+      <p>For a Mac or a Linux computer. There's no Windows version yet.</p>
       <ol class="howto">
-        <li><b>Install Node.js,</b> the free software the cafe is built on. <a href="https://nodejs.org/en/download" rel="noopener noreferrer">Download it</a> and open it like any other program. You need version 22.13 or newer.</li>
-        <li><b>Install Claude Code,</b> the program from Anthropic that plays the visitors. <a href="https://code.claude.com/docs/en/setup" rel="noopener noreferrer">Follow their steps</a>, then sign in with your paid Claude plan.</li>
-        <li><b>Open Terminal,</b> a program your computer already has for typing commands. On a Mac, press Command and Space, type <b>Terminal</b> and press Return.</li>
+        <li><b>Have a paid Claude plan.</b> Pro is enough, and costs $20 a month. If you don't have one, <a href="https://claude.com/pricing" rel="noopener noreferrer">see Anthropic's plans</a>. That money goes to Anthropic, not to the cafe.</li>
+        <li><b>Open Terminal,</b> a program your computer already has for typing commands. On a Mac, press Command and Space, type <b>Terminal</b> and press Return. On Linux, look for Terminal in your list of programs.</li>
         <li><b>Paste this line into it</b> and press Return:
           <div class="line"><pre class="prompt" id="cmd" tabindex="0">curl -fsSL https://amistry30.github.io/ruthless-cafe/install.sh | bash</pre><button data-copy="cmd" class="copybtn">Copy</button></div></li>
       </ol>
       <p id="copystatus" class="sr-only" aria-live="polite"></p>
-      <p>It downloads the cafe into a folder called <code>Ruthless-Cafe</code>, sets it up and opens it in your browser. It doesn't ask for your password. From then on, on a Mac, double-click <b>Open Ruthless Cafe</b> in that folder. Paste the same line later to get a newer version, and your past runs are kept.</p>
+      <p>It downloads the cafe into a folder called <code>Ruthless-Cafe</code>, sets it up and opens it in your browser. If you don't have Claude Code, the program from Anthropic that plays the visitors, it asks before installing it and signing you in. It doesn't ask for your computer's password. From then on, on a Mac, double-click <b>Open Ruthless Cafe</b> in that folder. Paste the same line later to get a newer version, and your past runs are kept.</p>
       <p class="small">Programmers: an Anthropic API key works instead of a plan, and you pay for every run.</p>
       <p class="small">Careful about pasting things into a Terminal? Good. <a href="install.sh">Read the script first</a>, or <a href="https://github.com/amistry30/ruthless-cafe" rel="noopener noreferrer">look through all the code</a>.</p>
     </section>
@@ -95,10 +100,10 @@
     <h2>Good to know</h2>
     <dl class="gets">
       <dt>The visitors aren't real people</dt><dd>They're played by AI. Treat what they say as a tough first opinion, and still ask real people before you change anything big.</dd>
-      <dt>What it costs</dt><dd>The cafe is free. A run takes about 4 to 10 minutes and counts toward your Claude plan's limits. Afterwards the cafe shows how much it used. It stops if your plan starts charging for extra usage. With an API key, a run usually costs about $1.</dd>
+      <dt>What it costs</dt><dd>The cafe is free. A run takes about 4 to 10 minutes and counts toward your Claude plan's limits. On the $20 plan, our test runs each used between 1% and 6% of what you get every five hours. Afterwards the cafe shows how much yours used. It stops if your plan starts charging for extra usage. With an API key, a run usually costs about $1.</dd>
       <dt id="privacy">Privacy</dt><dd>Your reports and screenshots are saved on your computer. To judge a site, its pages and screenshots are sent to Claude, and so is whatever you write for a brainstorm, like anything else you do in Claude Code. This page has no accounts, cookies or tracking.</dd>
       <dt>What it won't do</dt><dd>The visitors never buy anything, send messages or fill in a form for real. Only grade sites you're allowed to test.</dd>
-      <dt>Who made it</dt><dd>One student, <a href="https://github.com/amistry30" rel="noopener noreferrer">amistry30 on GitHub</a>. Everything the program does is in the <a href="https://github.com/amistry30/ruthless-cafe" rel="noopener noreferrer">public code</a>.</dd>
+      <dt id="who">Who made it</dt><dd>One student, <a href="https://github.com/amistry30" rel="noopener noreferrer">amistry30 on GitHub</a>. Everything the program does is in the <a href="https://github.com/amistry30/ruthless-cafe" rel="noopener noreferrer">public code</a>.</dd>
       <dt>Stuck, or something broken?</dt><dd><a href="https://github.com/amistry30/ruthless-cafe/issues" rel="noopener noreferrer">Ask on GitHub</a>, a site where programmers share code. You need a free account, and anyone can read what you write there. For a security problem, <a href="https://github.com/amistry30/ruthless-cafe/security/advisories/new" rel="noopener noreferrer">report it privately</a> instead.</dd>
     </dl>
   </main>

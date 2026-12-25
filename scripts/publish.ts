@@ -18,7 +18,7 @@ const APPROVED = [
   /^\.claude\/(agents\/[\w-]+|skills\/[\w-]+\/SKILL)\.md$/,
   /^(src|scripts)\/[\w/-]+\.ts$/, /^src\/engine\/inpage\.js$/, /^public\/[\w-]+\.(js|css|svg|html)$/, /^public\/fonts\/[\w-]+(\.woff2|-LICENSE\.txt)$/,
   /^test\/[\w/.-]+\.(ts|mts|html|svg|js|css)$/, /^calibration\/sites\.json$/, /^docs\/cafe\.png$/,
-  /^site\/(index|report)\.html$/, /^site\/site\.(css|js)$/, /^site\/install\.sh$/, /^site\/example\/[\w-]+\.(html|css|js|svg)$/, /^site\/replay\/([\w.-]+\.jpg|run\.json)$/,
+  /^site\/(index|report|own-report)\.html$/, /^site\/site\.(css|js)$/, /^site\/install\.sh$/, /^site\/example\/[\w-]+\.(html|css|js|svg)$/, /^site\/replay\/([\w.-]+\.jpg|run\.json)$/, /^site\/replay-idea\/run\.json$/,
 ];
 const BINARY = /\.(woff2|png|jpg)$/;
 const SECRETS: [RegExp, string][] = [

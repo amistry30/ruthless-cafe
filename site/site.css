@@ -21,3 +21,5 @@ code { font-size: .85em; }
 .phone { display: none; }
 @media (pointer: coarse) and (max-width: 900px) { .phone { display: block; } .install { display: none; } }
 .howto { padding-left: 1.3em; list-style: decimal; } .howto li { margin-bottom: 14px; max-width: 80ch; } .howto .line { margin-top: 10px; }
+#which { margin: 14px 0 0; gap: 8px; } #which[hidden] { display: none; }
+.sample summary { cursor: pointer; font-weight: 700; margin-top: 18px; color: var(--link); }

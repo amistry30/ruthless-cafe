@@ -46,6 +46,13 @@ test("the public site loads nothing from elsewhere, and labels the made-up busin
     if (e.shot) assert.ok(fs.existsSync(path.join(out, "replay", e.shot)));
     if (e.agent === "researcher") assert.ok(!e.text && !e.shot);
   }
+  // Real products aren't named or pictured in the idea example, and the maker's name isn't in the page's own report
+  const idea = JSON.parse(fs.readFileSync(path.join(out, "replay-idea/run.json"), "utf8"));
+  assert.ok(idea.events.some((e: { type: string }) => e.type === "cut") && idea.events.some((e: { type: string }) => e.type === "pick"));
+  for (const e of idea.events) assert.ok(!e.shot && !e.url && !(e.agent === "researcher" && e.text));
+  const own = fs.readFileSync(path.join(out, "own-report.html"), "utf8");
+  assert.match(own, /graded its own page/);
+  assert.match(own, /The maker's full name and city appear/);
   assert.match(page, /curl -fsSL https:\/\/amistry30\.github\.io\/ruthless-cafe\/install\.sh \| bash/);
   fs.rmSync(out, { recursive: true });
 });
@@ -74,7 +81,7 @@ test("the installer: first time, updates, and everything that can be missing", (
   for (const d of [home, bin, release, path.join(app, ".claude")]) fs.mkdirSync(d, { recursive: true });
   const program = (name: string, body: string) => fs.writeFileSync(path.join(bin, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
   // Only the ordinary commands are real; Node.js and Claude Code are stand-ins
-  for (const c of ["bash", "uname", "curl", "tar", "gzip", "mktemp", "mkdir", "dirname", "grep", "cut", "cp", "mv", "rm", "date", "chmod", "sha256sum", "shasum"]) {
+  for (const c of ["bash", "uname", "curl", "tar", "gzip", "mktemp", "mkdir", "dirname", "grep", "cut", "cp", "mv", "rm", "date", "chmod", "sha256sum", "shasum", "cat"]) {
     const real = ["/usr/bin", "/bin"].map((d) => path.join(d, c)).find((f) => fs.existsSync(f));
     if (real) fs.symlinkSync(real, path.join(bin, c));
   }
@@ -87,22 +94,46 @@ test("the installer: first time, updates, and everything that can be missing", (
   };
   // Fed in on stdin, the way `curl | bash` does it
   const install = (script = fs.readFileSync(path.join(root, "site/install.sh"), "utf8")) => {
-    const r = spawnSync("bash", [], { input: script, env: { HOME: home, PATH: bin, PORT: "4269", RUTHLESS_RELEASE: `file://${release}`, RUTHLESS_NO_START: "1" } });
+    const r = spawnSync("bash", [], { input: script, env: { HOME: home, PATH: bin, PORT: "4269", RUTHLESS_RELEASE: `file://${release}`, RUTHLESS_NODE: `file://${dir}/nodejs`, TMPDIR: dir, RUTHLESS_NO_START: "1" } });
     return { ok: r.status === 0, said: r.stdout.toString() + r.stderr.toString() };
   };
   const version = () => JSON.parse(fs.readFileSync(path.join(cafe, "package.json"), "utf8")).version;
   const nothingLeft = () => assert.deepEqual(fs.readdirSync(home).filter((f) => f.includes(".new.")), [], "no half-finished folder is left behind");
 
   publish("1");
-  assert.match(install().said, /need Node\.js first/);
-  program("node", "[ \"$1\" = --version ] && echo v18.0.0; exit 1");
-  assert.match(install().said, /v18\.0\.0\) is too old/);
-  program("node", node);
-  assert.match(install().said, /need Claude Code first/);
+  // Nobody is at the keyboard here, so nothing extra is installed
+  const script = fs.readFileSync(path.join(root, "site/install.sh"), "utf8");
+  assert.match(install(script.replaceAll("/dev/tty", "/dev/null/none")).said, /need Claude Code first/);
   program("claude", "exit 0");
   assert.deepEqual(fs.readdirSync(home), [], "nothing is written until everything needed is there");
 
-  const cutShort = fs.readFileSync(path.join(root, "site/install.sh"), "utf8");
+  // Without a recent Node.js, the cafe gets its own copy, but only the exact one that's expected
+  const v = /NODE_VERSION=(\S+)/.exec(script)![1], own = path.join(dir, "own", "node", "bin"), kinds = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"];
+  fs.mkdirSync(own, { recursive: true });
+  fs.mkdirSync(path.join(dir, "nodejs", v), { recursive: true });
+  fs.writeFileSync(path.join(own, "node"), `#!/bin/bash\n${node}\n`, { mode: 0o755 });
+  fs.copyFileSync(path.join(bin, "npm"), path.join(own, "npm"));
+  const packed = path.join(dir, "node.tar.gz");
+  execFileSync("tar", ["-czf", packed, "-C", path.join(dir, "own"), "node"]);
+  for (const k of kinds) fs.copyFileSync(packed, path.join(dir, "nodejs", v, `node-${v}-${k}.tar.gz`));
+  const expects = script.replace(/sum=[0-9a-f]{64}/g, `sum=${crypto.createHash("sha256").update(fs.readFileSync(packed)).digest("hex")}`);
+  fs.renameSync(path.join(bin, "npm"), path.join(dir, "npm-aside"));
+  assert.match(install().said, /Node\.js couldn't be downloaded/, "a Node.js with another checksum is refused");
+  assert.deepEqual(fs.readdirSync(home), []);
+  program("node", "exit 1"); // too old
+  const bare = install(expects);
+  assert.ok(bare.ok, bare.said);
+  assert.ok(fs.existsSync(path.join(cafe, ".node/bin/node")));
+  const alone = spawnSync(path.join(cafe, "Open Ruthless Cafe.command"), [], { cwd: "/", env: { HOME: home, PATH: bin } });
+  assert.equal(alone.status, 0, String(alone.stderr));
+  fs.rmSync(path.join(dir, "nodejs"), { recursive: true });
+  assert.ok(install(expects).ok, "an update keeps using the copy that's there");
+  assert.ok(fs.existsSync(path.join(cafe, ".node/bin/node")));
+  for (const f of fs.readdirSync(home)) fs.rmSync(path.join(home, f), { recursive: true });
+  fs.renameSync(path.join(dir, "npm-aside"), path.join(bin, "npm"));
+  program("node", node);
+
+  const cutShort = script;
   install(cutShort.slice(0, cutShort.length - 200));
   assert.deepEqual(fs.readdirSync(home), [], "a script that arrives cut short does nothing");
 
