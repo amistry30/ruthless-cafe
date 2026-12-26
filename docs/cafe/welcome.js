@@ -21,7 +21,7 @@ export function welcome() {
     <h3>Meet the visitors</h3>
     <ul class="guests">${guests()}</ul>
     <h3>How to use it</h3>
-    <ol><li>Choose <b>Grade a website</b>, <b>Brainstorm ideas</b> or <b>Judge my idea</b>, fill it in and press <b>Start</b>.</li><li>Watch the visitors at work, or come back in about ten minutes.</li><li>Read the result and act on it. Then press <b>Check my fixes</b> for a website, or say how the test went for an idea.</li></ol>
+    <ol><li>Choose <b>Grade a website</b>, <b>Brainstorm ideas</b> or <b>Judge my idea</b>, fill it in and press <b>Start</b>.</li><li>Watch the visitors at work, or come back in about ten minutes.</li><li>Read the result and act on it. Then press <b>Check my fixes</b> for a website, or say how the test went for an idea. Everything stays under <b>Graded sites</b> and <b>Your ideas</b>.</li></ol>
     <h3>Good to know</h3>
     <p>The visitors are played by AI. They aren't real people, so treat what they say as a tough first opinion. They never buy anything, send messages or delete anything.</p>
     <p class="row" style="margin-top:18px"><button class="primary">Got it</button></p></div>`;

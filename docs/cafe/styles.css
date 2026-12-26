@@ -68,7 +68,7 @@ details summary { cursor: pointer; margin-top: 10px; font-weight: 700; width: fi
 table { width: 100%; border-collapse: collapse; font-size: 19px; }
 th, td { text-align: left; padding: 11px 16px 11px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
 th { font-weight: 700; border-bottom: 1.5px solid var(--ink); }
-.tablewrap { overflow-x: auto; }
+.tablewrap { overflow-x: auto; position: relative; } /* so hidden labels scroll with it instead of widening the page */ td.date { white-space: nowrap; }
 .error { color: var(--critical); font-weight: 700; } .error:empty { display: none; }
 .notice { background: var(--butter); padding: 14px 18px; margin: 16px 0; } .notice ul { margin: 6px 0 0; }
 
@@ -110,9 +110,9 @@ dialog::backdrop { background: rgb(30 26 22 / .6); }
 .pill { font-size: 18px; color: var(--text-2); }
 .finding { border: 0; border-top: 1.5px solid var(--ink); border-radius: 0; padding: 20px 0 14px; }
 .finding h3 { margin: 6px 0; font-size: 25px; }
-.finding dl, .pick dl { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 8px 16px; margin: 12px 0 0; }
+.finding dl, .pick dl, .reason dl { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 8px 16px; margin: 12px 0 0; }
 dt { font-weight: 700; } dd { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 600px) { .finding dl, .pick dl { grid-template-columns: minmax(0, 1fr); gap: 2px; } dd { margin-bottom: 8px; } }
+@media (max-width: 600px) { .finding dl, .pick dl, .reason dl { grid-template-columns: minmax(0, 1fr); gap: 2px; } dd { margin-bottom: 8px; } }
 .quote { font-style: italic; color: var(--text-2); }
 .thumbs { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
 .thumb { padding: 0; border-radius: 0; border-width: 1px; overflow: hidden; width: 176px; text-align: left; font-weight: 400; display: block; }
@@ -137,6 +137,7 @@ ol.ranked, ul.ranked { padding-left: 26px; } .ranked li { margin-bottom: 16px; }
 .versus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 48px; overflow-wrap: anywhere; } .versus h2, .versus h3 { margin-top: 0; } .versus figure { margin: 0; } .versus .verdict { margin-top: 14px; }
 .look { display: block; width: 100%; padding: 0; border-width: 1px; border-radius: 0; cursor: zoom-in; } .look img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; }
 @media (max-width: 700px) { .versus { grid-template-columns: minmax(0, 1fr); } .versus.scores, .versus.shots { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } .scores h2 { font-size: 22px; } .scores .bigscore { width: 120px; } .scores .bigscore b { font-size: 64px; } .scores p.verdict { font-size: 24px; } }
+.shelf { list-style: none; margin: 0; padding: 0; } .shelf li { border-top: 1px solid var(--border); padding: 16px 0 12px; max-width: none; } .shelf h3 { margin: 0 0 6px; } .shelf p { margin: 0 0 6px; max-width: 75ch; } .cuts { margin-top: 32px; }
 .versusform { align-items: end; margin-top: 18px; } .versusform label { margin-top: 0; } .versusform select { max-width: 100%; font: inherit; padding: 9px 10px; border: 1.5px solid var(--ink); border-radius: 3px; background: #fff; color: var(--text); }
 .status-fixed-verified { color: var(--good); font-weight: 700; } .status-still-present, .status-worse { color: var(--critical); font-weight: 700; } .status-improved { color: var(--warning); font-weight: 700; } .status-not-re-observed { font-weight: 700; }
 
@@ -213,3 +214,6 @@ pre.prompt { white-space: pre-wrap; word-break: break-word; font: 15px/1.55 var(
 .sheet { border: 1px solid var(--border); padding: 12px; margin: 0 0 10px; display: grid; grid-template-columns: minmax(110px, 1fr) minmax(170px, 1.4fr) auto; gap: 8px; } .sheet input, .sheet select { min-width: 0; width: 100%; font: inherit; padding: 8px 10px; border: 1.5px solid var(--ink); border-radius: 3px; background: #fff; color: var(--text); } .sheet .note { grid-column: 1 / -1; }
 @media (max-width: 600px) { .sheet { grid-template-columns: minmax(0, 1fr); } .sheet button { order: 1; justify-self: start; } }
 .week [hidden] { display: none; }
+.pick .testform { margin-top: 22px; }
+.reasons { margin: 28px 0; } .reasons h3:focus { outline: none; } .reasons ol { padding-left: 24px; } .reason { max-width: none; margin: 0 0 28px; } .reason .hand { font-size: 26px; line-height: 1.25; margin: 0; } .reasonform textarea { max-width: 640px; }
+.rivals { min-width: 620px; } .rivals td:first-child { min-width: 150px; }

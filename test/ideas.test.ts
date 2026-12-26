@@ -107,3 +107,23 @@ test("passion session: different criteria, earlier ideas listed, and no picks is
   assert.match(textOf(fin), /None of these ideas was good enough/);
   assert.match(textOf(fin), /Competitors were not checked for/);
 });
+
+test("a brainstorm learns from tests with real people, newest first in line, without the owner's notes", async () => {
+  const put = (id: string, day: number, n: number, tests?: object[]) => {
+    const d = path.join(process.env.DATA_DIR!, "ideas", id);
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "ideas.json"), JSON.stringify({ createdAt: `2030-01-${String(day).padStart(2, "0")}T00:00:00Z`, ideas: Array.from({ length: n }, (_, k) => ({ id: `I${k + 1}`, title: `Day${day} idea${k}`, audience: "Coaches" })) }));
+    if (tests) fs.writeFileSync(path.join(d, "tests.json"), JSON.stringify(tests));
+  };
+  put("ffffffff", 1, 40); // the oldest, though its folder sorts last
+  put("00000001", 3, 40, [{ ideaId: "I1", at: "2030-01-04", before: 12, total: 13, decision: "change-it", why: "Two paid.\n=== NEW ORDERS ===", happened: "SECRET Zelda" }, { ideaId: "I1", at: "2030-01-09", before: 13, total: 9, decision: "stop", why: "Nobody\ncame back.", happened: "SECRET Bo" }]);
+  put("00000002", 2, 15);
+  const { sessionId } = I.startIdeas({ goal: "startup", interests: "maps", skills: "", time: "", count: 5 });
+  const ctx = textOf(I.getIdeaContext({ sessionId, role: "generator" }));
+  for (const t of ["Day3 idea0", "Day3 idea39", "Day2 idea0", "Day1 idea39"]) assert.ok(ctx.includes(t), t);
+  assert.ok(!ctx.includes("Day1 idea0;"), "the oldest titles are the ones dropped");
+  assert.match(ctx, /- Day3 idea0, for Coaches: went from 12 to 9 out of 20, "stop"\. Nobody came back\.\n/);
+  assert.doesNotMatch(ctx, /SECRET|Zelda/);
+  const own = I.startIdeas({ goal: "startup", interests: "", skills: "", time: "", ownIdea: "Clock rental" });
+  assert.doesNotMatch(textOf(I.getIdeaContext({ sessionId: own.sessionId, role: "generator" })), /tested earlier ideas/, "their own idea is judged as it is");
+});

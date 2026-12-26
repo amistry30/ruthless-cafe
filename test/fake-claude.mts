@@ -36,6 +36,11 @@ else if (args.includes("--restricted")) {
   limit({});
   await wait(300);
   finish(JSON.stringify({ with_people: true, find: "Ten people who play <i>chess</i>.", message: "Hi [name], I'm testing something.", questions: ["What did you do last time?"], steps: [{ when: "Day 1", what: "Write to ten people." }, { when: "Day 7", what: "Count who paid." }], proof: "paid $10", enough: "Keep going if 3 of 10 pay. Stop if nobody does." }));
+} else if (input.startsWith("THE SITE: ")) {
+  limit({});
+  await wait(300);
+  const option = { who: "Owners of <i>old</i> dogs.", line: "Slow walks for old dogs.", instead_of: ["Rover", "Made Up Inc"], gap: "No page for old dogs.", today: "no", needs: "A page about it.", risk: "They ask a neighbor.", test: "Ask ten. Stop if nobody books." };
+  finish(has("noreason") ? JSON.stringify({ against: "Rover does it all.", options: [], pick: "Join Rover." }) : JSON.stringify({ against: "Rover is quicker.", options: [option, { ...option, instead_of: ["Made Up Inc"] }], pick: "The first one." }));
 } else if (input.includes("<owner_report>")) {
   limit({});
   await wait(300);

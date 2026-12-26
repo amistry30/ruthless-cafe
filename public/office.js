@@ -75,21 +75,28 @@ async function showUsage(api) {
   return j;
 }
 
-export async function renderOffice({ main, api, openShot, ready, replay }, kind, id) {
+const SHOWN = 20; // past runs on the front page before "Show older"
+export async function renderOffice({ main, api, openShot, ready, replay, ideaId }, kind, id) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let closed = false, timer, es, raf, unwatch;
   const cleanup = () => { closed = true; clearTimeout(timer); clearInterval(timer); es?.close(); cancelAnimationFrame(raf); unwatch?.(); };
 
   if (!id) {
-    const runs = await api("/api/runs");
+    const runs = await api("/api/runs?all=1");
     const open = (r) => location.replace(`#/office/${r.kind}/${r.id}`);
     const jobs = await showUsage(api);
     const live = runs.find((r) => r.status === "running");
     if (live) { open(live); return cleanup; }
     main.innerHTML = `<div class="front"><div><div class="pitch"></div><div class="command"></div></div>
       <div><div class="stage"><canvas width="${RW * S}" height="${RH * S}" role="img" aria-label="A pixel-art cafe. The visitors are walking around, waiting for a website."></canvas>${fillButton() ? `<div class="controls">${fillButton()}</div>` : ""}</div><div class="scribble"><svg viewBox="0 0 62 46" fill="none" stroke="#c42d1c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M58 38C36 42 16 32 9 7M2 17 9 5l11 8"/></svg><p>They're bored. Give them a website or an idea to criticize.</p></div></div></div>
-      ${runs.filter((r) => r.testing).slice(0, 3).map((r) => `<p class="notice"><b>You're testing “${esc(r.testing.title)}”.</b> ${r.testing.day > 7 ? "The week is up. How did it go?" : `Day ${r.testing.day} of 7.`}${r.testing.asked ? ` ${r.testing.asked} ${r.testing.asked === 1 ? "person" : "people"} on your sheet so far.` : ""} <a href="#/office/idea/${r.id}" data-week="${esc(r.testing.ideaId)}">Open your week</a></p>`).join("")}<h2 id="past" tabindex="-1">Past runs</h2><p class="sr-only" id="gone" role="status"></p>${runs.length ? `<div class="tablewrap"><table><thead><tr><th>What</th><th>When</th><th>Result</th>${jobs.enabled ? `<th><span class="sr-only">Delete</span></th>` : ""}</tr></thead><tbody>${runs.map((r) => `<tr><td><a href="#/office/${r.kind}/${r.id}">${esc(r.title.replace(/^https?:\/\/(www\.)?|\/$/g, ""))}</a></td><td>${fmtDate(r.createdAt)}</td><td>${r.status === "failed" ? "Didn't finish" : r.score != null ? `<b>${r.score}</b> out of 100` : r.own ? `${r.own.picked ? "Worth testing" : "Cut"}, <b>${r.own.total}</b> out of 20` : r.kind === "idea" && r.status === "completed" ? (r.best ? `Best: ${esc(r.best.title)}, <b>${r.best.total}</b> out of 20` : "No idea was good enough") : "Finished"}</td>${jobs.enabled ? `<td class="end">${removeButton(r.kind, r.id, `${r.title.replace(/^https?:\/\/(www\.)?|\/$/g, "")} from ${fmtDate(r.createdAt)}`)}</td>` : ""}</tr>`).join("")}</tbody></table></div>` : `<p class="muted">Nothing yet. Your first run will appear here.</p>`}`;
-    for (const a of main.querySelectorAll("[data-week]")) a.onclick = () => { try { sessionStorage.setItem("ruthless-week", a.dataset.week); } catch { /* it opens at the top instead */ } };
+      ${runs.filter((r) => r.testing).slice(0, 3).map((r) => `<p class="notice"><b>You're testing “${esc(r.testing.title)}”.</b> ${r.testing.day > 7 ? "The week is up. How did it go?" : `Day ${r.testing.day} of 7.`}${r.testing.asked ? ` ${r.testing.asked} ${r.testing.asked === 1 ? "person" : "people"} on your sheet so far.` : ""} <a href="#/office/idea/${r.id}/${esc(r.testing.ideaId)}">Open your week</a></p>`).join("")}<h2 id="past" tabindex="-1">Past runs</h2><p class="sr-only" id="gone" role="status"></p>${runs.length ? `<div class="tablewrap"><table><thead><tr><th>What</th><th>When</th><th>Result</th>${jobs.enabled ? `<th><span class="sr-only">Delete</span></th>` : ""}</tr></thead><tbody>${runs.map((r, n) => `<tr${n >= SHOWN ? " hidden" : ""}><td><a href="#/office/${r.kind}/${r.id}">${esc(r.title.replace(/^https?:\/\/(www\.)?|\/$/g, ""))}</a></td><td class="date">${fmtDate(r.createdAt)}</td><td>${r.status === "failed" ? "Didn't finish" : r.score != null ? `<b>${r.score}</b> out of 100` : r.own ? `${r.own.picked ? "Worth testing" : "Cut"}, <b>${r.own.total}</b> out of 20` : r.kind === "idea" && r.status === "completed" ? (r.best ? `Best: ${esc(r.best.title)}, <b>${r.best.total}</b> out of 20` : "No idea was good enough") : "Finished"}</td>${jobs.enabled ? `<td class="end">${removeButton(r.kind, r.id, `${r.title.replace(/^https?:\/\/(www\.)?|\/$/g, "")} from ${fmtDate(r.createdAt)}`)}</td>` : ""}</tr>`).join("")}</tbody></table></div>${runs.length > SHOWN ? `<p><button id="older">Show ${runs.length - SHOWN} older</button></p>` : ""}` : `<p class="muted">Nothing yet. Your first run will appear here.</p>`}`;
+    const older = main.querySelector("#older");
+    if (older) older.onclick = () => {
+      const rest = [...main.querySelectorAll("tbody tr[hidden]")];
+      for (const tr of rest) tr.hidden = false;
+      older.parentElement.remove();
+      rest[0].querySelector("a").focus();
+    };
     removable(main, api, (b) => {
       const table = b.closest(".tablewrap");
       b.closest("tr").remove();
@@ -109,7 +116,7 @@ export async function renderOffice({ main, api, openShot, ready, replay }, kind,
       document.addEventListener("fullscreenchange", relabel);
       unwatch = () => document.removeEventListener("fullscreenchange", relabel);
     }
-    const loop = (t) => { if (closed) return; view.draw(t); if (!calm) raf = requestAnimationFrame(loop); };
+    const loop = (t) => { if (closed) return; view.draw(t); raf = requestAnimationFrame(loop); }; // when calm, draw does nothing until something changed
     raf = requestAnimationFrame(loop);
     if (jobs.job?.status !== "running") ready?.();
     timer = setInterval(async () => {
@@ -145,7 +152,7 @@ export async function renderOffice({ main, api, openShot, ready, replay }, kind,
     if (resultIn || closed || replay) return;
     resultIn = true;
     void showUsed(justFinished ? 15 : 0);
-    const ok = await (kind === "fix" ? showFix($(".result"), api, id) : kind === "recheck" ? showRecheck($(".result"), api, id, { openShot, fileUrl }) : resultFor($(".result"), api, kind, id, jobs)).catch((e) => { $(".result").innerHTML = `<p class="error">${esc(e.message)}</p>`; return false; });
+    const ok = await (kind === "fix" ? showFix($(".result"), api, id) : kind === "recheck" ? showRecheck($(".result"), api, id, { openShot, fileUrl }) : resultFor($(".result"), api, kind, id, jobs, ideaId)).catch((e) => { $(".result").innerHTML = `<p class="error">${esc(e.message)}</p>`; return false; });
     if (closed) return;
     if (ok && (kind === "audit" || kind === "idea") && jobs.enabled && jobs.installed) answerBox($(".ask"), kind, id, await api(`/api/runs/${kind}/${id}/chat`), () => showUsage(api));
     if (!ok || !justFinished) return;
@@ -292,8 +299,8 @@ export async function renderOffice({ main, api, openShot, ready, replay }, kind,
     view.draw(t);
     raf = requestAnimationFrame(loop);
   };
-  view.set(state, true);
-  refresh();
+  // Without animation nothing plays by itself, so show how it ended instead of an empty room
+  if (calm && !live) seek(events.length); else { view.set(state, true); refresh(); }
   if (run.status === "completed") showResult(false);
   else if (!live) failed(events.at(-1)?.type === "end" ? events.at(-1).action : "");
   raf = requestAnimationFrame(loop);
@@ -306,7 +313,7 @@ function stage(canvas, { calm, idle, image }) {
   const pos = Object.fromEntries(Object.keys(LOOK).map((id) => [id, { ...DOOR, path: [], still: 0 }]));
   let room, state = initial("audit"), last = 0, gavelAt = -9999;
   const view = { speed: 1, dirty: true, set, draw, hit };
-  Promise.all([`700 12px ${FONT}`, `400 12px ${FONT}`, `12px ${PEN}`, HAND].map((f) => document.fonts?.load(f))).then(() => { view.dirty = true; }, () => {});
+  Promise.all([`700 12px ${FONT}`, `400 12px ${FONT}`, `12px ${PEN}`, HAND].map((f) => document.fonts?.load(f))).then(() => { room = undefined; view.dirty = true; }, () => {}); // the room has words on it too
   const small = () => canvas.clientWidth < 520; // phones: words in the room would be unreadable, the cards carry them
 
   const spotFor = (id, a) => (a.place === "critic" ? QUEUE[id] : a.place === "work" ? SPOT[id] : DOOR);

@@ -51,7 +51,7 @@ export function heuristicPersona(persona: PersonaId, r: ScriptedResults, checks:
     verdict,
     recommend: false,
     summary: highFails.length
-      ? `Automated testing found ${highFails.length} serious problem(s) that hit this visitor directly: ${highFails.slice(0, 3).map((c) => c.problem ?? c.label).join("; ")}.`
+      ? `Automated testing found ${highFails.length} serious ${highFails.length === 1 ? "problem that hits" : "problems that hit"} this visitor directly: ${highFails.slice(0, 3).map((c) => c.problem ?? c.label).join("; ")}.`
       : "No serious automated failures for this visitor. That is not praise — heuristic mode can't judge clarity, value or trust the way a person would.",
     scores,
     ...fin,

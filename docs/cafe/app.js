@@ -1,7 +1,8 @@
 // Ruthless Cafe, the pages: plain JS, no build step. Everything from audited sites / AI is escaped.
 import { removable, removeButton } from "./remove.js";
+import { renderIdeas } from "./shelf.js";
 import { renderOffice } from "./office.js";
-import { delta, esc, fmtDate, PERSONA, showReport, vclass } from "./report.js";
+import { delta, esc, fmtDate, NOISE, PERSONA, showReport, vclass } from "./report.js";
 import { versusForm, versusHtml, wireVersus } from "./versus.js";
 import { welcome, welcomeOnce } from "./welcome.js";
 
@@ -62,18 +63,19 @@ async function route() {
   if (cleanup) { cleanup(); cleanup = null; }
   if (!lb.hidden) closeShot();
   const h = location.hash || "#/";
-  const sites = $(".navlink[href]");
-  if (/^#\/(sites?|audit|versus)\b/.test(h)) sites.setAttribute("aria-current", "page"); else sites.removeAttribute("aria-current");
+  const at = h.match(/^#\/(\w+)/)?.[1];
+  for (const a of document.querySelectorAll("[data-nav]")) if (a.dataset.nav.split("|").includes(at)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   try {
     let m;
-    if ((m = h.match(/^#\/audit\/([\w-]+)/))) await renderAudit(m[1]);
+    if ((m = h.match(/^#\/audit\/([\w-]+)/))) { await renderAudit(m[1]); if (h.endsWith("/competitors")) document.getElementById("competitors")?.scrollIntoView(); }
     else if ((m = h.match(/^#\/site\/(\d+)/))) await renderSite(m[1]);
     else if ((m = h.match(/^#\/versus\/([\w-]+)\/([\w-]+)/))) await renderVersus(m[1], m[2]);
     else if (h.startsWith("#/sites")) await renderSites();
-    else if ((m = h.match(/^#\/office(?:\/(audit|idea|fix|recheck)\/([\w-]+))?/))) cleanup = await renderOffice({ main, api, openShot }, m[1], m[2]);
+    else if (h.startsWith("#/ideas")) await renderIdeas(main, api);
+    else if ((m = h.match(/^#\/office(?:\/(audit|idea|fix|recheck)\/([\w-]+)(?:\/(I\d+))?)?/))) cleanup = await renderOffice({ main, api, openShot, ideaId: m[3] }, m[1], m[2]);
     else cleanup = await renderOffice({ main, api, openShot, ready: welcomeOnce });
   } catch (e) {
-    if (e.message !== "unauthorized") main.innerHTML = `<p class="error">${esc(e.message)}</p>`;
+    if (e.message !== "unauthorized") main.innerHTML = `<p class="error">${esc(e.message)}</p><p><a href="#/">Back to the cafe</a></p>`;
   }
   main.focus({ preventScroll: true });
   $("#provider").hidden = !(h === "#/" || h.startsWith("#/office"));
@@ -148,7 +150,7 @@ async function renderAudit(id) {
   if (a.status === "completed" && a.report) {
     a.prompts = await api(`/api/audits/${id}/prompts`).catch(() => null);
     const sites = await api("/api/sites").catch(() => []);
-    showReport(main, a, { rerun, versus: versusForm(sites, a.id, a.siteId) });
+    showReport(main, a, { rerun, api, versus: versusForm(sites, a.id, a.siteId) });
     return wireVersus(main);
   }
   main.innerHTML = `<p><a href="#/sites">All graded sites</a></p><h1>Checking ${esc(bare(a.url))}</h1>
@@ -189,13 +191,13 @@ async function renderSite(id) {
   const [s, jobs] = await Promise.all([api(`/api/sites/${id}`), api("/api/jobs/current").catch(() => ({}))]);
   const done = s.audits.filter((x) => x.status === "completed");
   main.innerHTML = `<p><a href="#/sites">All graded sites</a></p><h1>${esc(bare(s.origin))}</h1>
-    <p>Graded ${s.audits.length} ${s.audits.length === 1 ? "time" : "times"}. Every run goes through the same steps${s.customTasks.length ? ` and your tasks (${esc(s.customTasks.join("; "))})` : ""}, so the scores can be compared.</p>
+    <p>Graded ${s.audits.length} ${s.audits.length === 1 ? "time" : "times"}. Every run goes through the same steps${s.customTasks.length ? ` and your tasks (${esc(s.customTasks.join("; "))})` : ""}, so the scores can be compared. A change of ${NOISE} points or less can be chance.</p>
     <div class="row"><button class="primary" id="again">Grade it again</button><span id="aerr" class="error" role="alert"></span></div>
     <h2>Score history</h2>
     <div class="chart" id="chart" tabindex="0" role="region" aria-label="Score history">${done.length < 2 ? `<p class="muted">Grade this site at least twice to see a trend.</p>` : ""}</div>
     <h2 id="every" tabindex="-1">Every run</h2>
     <div class="tablewrap"><table><thead><tr><th>Date</th><th>Overall</th>${Object.values(PERSONA).map((p) => `<th>${p}</th>`).join("")}<th>Verdict</th><th>How</th><th>Status</th>${jobs.enabled ? `<th><span class="sr-only">Delete</span></th>` : ""}</tr></thead><tbody>
-      ${[...s.audits].reverse().map((x, i, arr) => { const prev = arr.slice(i + 1).find((y) => y.status === "completed"); return `<tr><td><a href="#/audit/${esc(x.id)}">${fmtDate(x.created_at)}</a></td><td><b>${x.combined_score ?? "none"}</b> ${prev && x.combined_score != null ? delta(x.combined_score - prev.combined_score) : ""}</td>${Object.keys(PERSONA).map((p) => `<td>${x.persona_scores?.[p] ?? "none"}</td>`).join("")}<td>${x.final_verdict ? `<span class="verdict ${vclass(x.final_verdict)}">${esc(x.final_verdict)}</span>` : ""}</td><td class="small">${esc({ subagents: "Visitors", ai: "AI provider", heuristic: "Automated checks only" }[x.mode] ?? "")}</td><td class="small">${x.status === "failed" ? `<span class="error" title="${esc(x.error)}">failed</span>` : esc(x.status)}</td>${jobs.enabled ? `<td class="end">${/queued|running/.test(x.status) ? "" : removeButton("audit", x.id, `${bare(s.origin)} from ${fmtDate(x.created_at)}`)}</td>` : ""}</tr>`; }).join("")}
+      ${[...s.audits].reverse().map((x, i, arr) => { const prev = arr.slice(i + 1).find((y) => y.status === "completed"); return `<tr><td class="date"><a href="#/audit/${esc(x.id)}">${fmtDate(x.created_at)}</a></td><td><b>${x.combined_score ?? "none"}</b> ${prev && x.combined_score != null ? delta(x.combined_score - prev.combined_score) : ""}</td>${Object.keys(PERSONA).map((p) => `<td>${x.persona_scores?.[p] ?? "none"}</td>`).join("")}<td>${x.final_verdict ? `<span class="verdict ${vclass(x.final_verdict)}">${esc(x.final_verdict)}</span>` : ""}</td><td class="small">${esc({ subagents: "Visitors", ai: "AI provider", heuristic: "Automated checks only" }[x.mode] ?? "")}</td><td class="small">${x.status === "failed" ? `<span class="error" title="${esc(x.error)}">failed</span>` : esc(x.status)}</td>${jobs.enabled ? `<td class="end">${/queued|running/.test(x.status) ? "" : removeButton("audit", x.id, `${bare(s.origin)} from ${fmtDate(x.created_at)}`)}</td>` : ""}</tr>`; }).join("")}
     </tbody></table></div>`;
   removable(main, api, async () => {
     if (s.audits.length < 2) { location.hash = "#/sites"; return; } // that was the last one, so the site is gone too

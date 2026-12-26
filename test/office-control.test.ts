@@ -169,6 +169,32 @@ test("form, live office, result and question, without leaving the page", async (
 
   assert.deepEqual(errors.splice(0).map((e) => /status of (\d+)/.exec(e)?.[1] ?? e), ["400", "409"], "only the two refusals above");
 
+  // Every idea on one page, with links that land on that idea
+  await page.getByRole("link", { name: "Your ideas" }).click();
+  await page.getByRole("heading", { level: 1, name: "Your ideas" }).waitFor();
+  const shelf = await get("/api/ideas");
+  assert.equal(shelf.find((i: { ideaId: string; decision?: string }) => i.ideaId === "I1" && i.decision)?.state !== "testing", true, "a judged week is over");
+  assert.equal(await page.locator(".shelf b", { hasText: /^1$/ }).count(), 0, "agent text is escaped");
+  await looksFine("your ideas");
+  const cut = shelf.find((i: { state: string }) => i.state === "cut");
+  await page.goto(`${base}/#/office/idea/${cut.runId}/${cut.ideaId}`);
+  await page.waitForFunction((t) => document.activeElement?.textContent?.startsWith(t), cut.title);
+  assert.ok(await page.locator(`[data-idea="${cut.ideaId}"]`).isVisible(), "the folded list of cut ideas is opened");
+
+  // With animations off nothing plays by itself, so a finished run shows how it ended
+  const calm = await browser.newPage({ reducedMotion: "reduce" });
+  await calm.goto(`${base}/#/office/idea/${cut.runId}`);
+  await calm.getByRole("button", { name: "Replay" }).waitFor();
+  assert.equal(await calm.locator(".team").getByText("Not here yet").count(), 0);
+  await calm.close();
+
+  // One idea as a file for somebody else
+  await page.goto(`${base}/#/office/idea/${cut.runId}`);
+  const [file] = await Promise.all([page.waitForEvent("download"), page.locator(".pick").first().getByRole("link", { name: "Download to share" }).click()]);
+  assert.match(file.suggestedFilename(), /^ruthless-idea-[a-z0-9-]+\.html$/);
+  assert.match(fs.readFileSync((await file.path())!, "utf8"), /picked apart/);
+  for (const p of [`${cut.runId}/share/I99`, "00000000/share/I1", "..%2f..%2fx/share/I1"]) assert.equal((await fetch(`${base}/api/runs/idea/${p}`)).status, 404, p);
+
   // Past brainstorms can be told apart, and the front page remembers what you did last
   await page.goto(`${base}/#/`);
   await page.locator("tbody tr", { hasText: "Startup ideas: chess" }).filter({ hasText: "Best: Idea <b>1</b>, 12 out of 20" }).waitFor();
@@ -396,6 +422,56 @@ test("differences between files", () => {
   assert.equal(flat("a\nb\nc\n", "a\nx\nc\n"), " a,-b,+x, c");
   assert.equal(flat("", "a\n"), "+a");
   assert.equal(flat("a\nb\nc\nd", "b\nc\ne\nd"), "-a, b, c,+e, d");
+});
+
+test("a weak reason to exist: ask for better ones, from the result and with Claude's text kept as text", async () => {
+  const id = randomUUID(), url = "https://walks.example/", persona = { persona: "skeptical", normalized: 40, verdict: "might use", firstImpression: "Hm.", summary: "Fine.", scores: Object.fromEntries(["understanding", "navigation", "accessibility", "purpose", "trust", "originality"].map((c) => [c, { points: 5, max: 15, rationale: "Seen it.", evidence: [] }])), abandonmentPoints: [] };
+  const report = { url, finalUrl: url, generatedAt: new Date().toISOString(), mode: "subagents", combinedScore: 40, finalVerdict: { verdict: "Poor", explanation: "Poor." }, firstImpressions: "", verdicts: [], personas: [persona], biggestProblems: [], findings: [], recommendations: { critical: [], high: [], medium: [], low: [] }, checks: [], journeys: [], safetyStops: [], limitations: [], accessibility: { automatedSummary: "", disclaimer: "", technical: [], practical: [], cognitive: [] },
+    competitors: { performed: true, method: "", problemSolved: "Dog walks.", reasonToExist: "weak", necessityVerdict: "Barely.", differentiation: "", underservedAudience: null, facts: [], opinions: [], competitors: [{ name: "Rover", url: "https://rover.example/", whatItOffers: "Walkers", origin: "web-search", observed: { reachable: true, loadMs: 900, mobileOverflow: false } }], comparison: [{ competitor: "Rover", easeOfUse: "", accessibility: "", functionality: "", clarity: "", differentiation: "", valueProposition: "" }] } };
+  db.createAudit(id, db.upsertSite(url, {}).id, url);
+  db.updateAudit(id, { status: "completed", report: JSON.stringify(report), evidence: "[]", combined_score: 40 });
+  fs.mkdirSync(path.join(dataDir, "audits", id), { recursive: true });
+  const ask = (body: object, headers = {}) => post(`/api/audits/${id}/reason`, body, headers);
+  assert.equal((await ask({}, { origin: "https://evil.example" })).status, 403);
+  assert.equal((await ask({ knows: "x".repeat(601) })).status, 400);
+  assert.equal((await post(`/api/audits/${randomUUID()}/reason`)).status, 404);
+
+  const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+  await page.addInitScript("localStorage.setItem('ruthless-welcome', '1')");
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`${base}/#/audit/${id}/competitors`);
+  await page.getByRole("heading", { level: 2, name: "Reason to exist" }).waitFor();
+  await page.getByLabel(/^Find a better reason/).fill("I walk greyhounds.");
+  await page.getByRole("button", { name: "Find a better reason" }).press("Enter");
+  const found = page.getByRole("region", { name: "Better reasons" });
+  await found.waitFor();
+  assert.equal(await page.evaluate("document.activeElement.textContent"), "Reasons it could have");
+  assert.equal(await found.locator(".reason").count(), 1, "one that beats no real rival is dropped");
+  assert.match(await found.innerText(), /Owners of <i>old<\/i> dogs\.[\s\S]*Rover[\s\S]*Not yet\. A page about it/);
+  assert.doesNotMatch(await found.innerText(), /Made Up Inc/);
+  const asked = calls().at(-1);
+  assert.match(asked.input, /I walk greyhounds\./);
+  assert.equal(asked.args[asked.args.indexOf("--tools") + 1], "", "no tools");
+  for (const [colorScheme, width] of [["light", 1280], ["dark", 1280], ["light", 390]] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.setViewportSize({ width, height: 850 });
+    assert.deepEqual((await runAxe(page)).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`), [], `reasons ${colorScheme} ${width}`);
+    assert.ok(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), `no sideways scrolling at ${width}`);
+  }
+  // Saved with the report, and replaced only by an answer that can be read
+  await page.reload();
+  await page.getByRole("link", { name: "See the reasons it could have" }).waitFor();
+  await page.getByLabel(/^Look again/).fill("FAKE:chatty");
+  await page.getByRole("button", { name: "Look again" }).click();
+  await page.getByText("couldn't be read, so nothing was saved").waitFor();
+  assert.equal(await page.locator(".reason").count(), 1);
+  await page.getByLabel(/^Look again/).fill("FAKE:noreason");
+  await page.getByRole("button", { name: "Look again" }).click();
+  await page.getByRole("heading", { name: "No better reason found" }).waitFor();
+  assert.match(await found.innerText(), /What to do: Join Rover/);
+  assert.deepEqual(errors, []);
+  await page.close();
 });
 
 test("fixing code: a copy is edited, the person picks what to keep, and Undo puts it all back", async () => {

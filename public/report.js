@@ -1,3 +1,4 @@
+import { reasonHtml, wireReason } from "./reason.js";
 import { sprite } from "./sprites.js";
 // The audit report, shared by the report page and the cafe. Everything from audited sites / AI is escaped.
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -8,7 +9,10 @@ export const CATS = [
 ];
 export const fmtDate = (s) => (s ? new Date(s).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");
 export const vclass = (v) => `v-${String(v).replace(/\s+/g, "-")}`;
-export const delta = (d) => (d > 0 ? `<span class="delta-up">up ${d}</span>` : d < 0 ? `<span class="delta-down">down ${-d}</span>` : `<span class="muted">same</span>`);
+/** How far a score moves by itself when the same site is graded twice. */
+export const NOISE = 5;
+/** Only a change bigger than chance gets a color. */
+export const delta = (d, noise = NOISE) => (!d ? `<span class="muted">same</span>` : `<span class="${Math.abs(d) <= noise ? "muted" : d > 0 ? "delta-up" : "delta-down"}">${d > 0 ? "up" : "down"} ${Math.abs(d)}</span>`);
 
 export const shotUrl = (auditId, file) => `/files/${auditId}/${encodeURIComponent(file)}`;
 function thumbs(ids, a) {
@@ -21,8 +25,11 @@ function thumbs(ids, a) {
 
 /** The verdict in paragraphs, without "(E2, E9)": those numbers only help next to the screenshots. */
 const verdictText = (r) => r.finalVerdict.explanation.replace(/\s*[([]E\d+(?:\s*(?:,|and|-|–|to)\s*E\d+)*[)\]]/g, "").split(/\n+/).map((x) => `<p>${esc(x)}</p>`).join("");
+const REASON = { convincing: ["Convincing", "v-Good"], weak: ["Weak", "v-Mediocre"], "none-found": ["None found", "v-Poor"] };
+/** Near the top, because the section itself is a long way down. */
+const reasonLine = (a) => { const [word] = REASON[a.report.competitors?.reasonToExist] ?? []; return a.canReason && word ? `<p><b>Reason to exist:</b> ${word.toLowerCase()}. <a href="#/audit/${a.id}/competitors" data-jump="competitors">${a.reason ? "See the reasons it could have" : "Find a better one"}</a></p>` : ""; };
 /** What the three of them said, handwritten. */
-const guestNotes = (r, p) => `<div class="notes">${r.personas.map((x) => { const d = p?.scoreDeltas.find((y) => y.persona === x.persona)?.delta; return `<div class="note"><img src="${sprite(x.persona, 0, x.normalized >= 70 ? "happy" : x.normalized >= 50 ? "confused" : "annoyed", false).toDataURL()}" alt=""><p><b>${esc(PERSONA[x.persona])}</b>, ${esc(x.verdict)}<br>${x.normalized} out of 100${d == null ? "" : ` <span class="small">(${d ? delta(d) : "same as last time"})</span>`}</p><p class="hand">${esc(x.firstImpression)}</p></div>`; }).join("")}</div>`;
+const guestNotes = (r, p) => `<div class="notes">${r.personas.map((x) => { const d = p?.scoreDeltas.find((y) => y.persona === x.persona)?.delta; return `<div class="note"><img src="${sprite(x.persona, 0, x.normalized >= 70 ? "happy" : x.normalized >= 50 ? "confused" : "annoyed", false).toDataURL()}" alt=""><p><b>${esc(PERSONA[x.persona])}</b>, ${esc(x.verdict)}<br>${x.normalized} out of 100${d == null ? "" : ` <span class="small">(${d ? delta(d, p.noiseFloor ?? NOISE) : "same as last time"})</span>`}</p><p class="hand">${esc(x.firstImpression)}</p></div>`; }).join("")}</div>`;
 
 // ---------------- copy to clipboard (prompts) ----------------
 async function copyText(text) {
@@ -93,7 +100,7 @@ function sinceLast(p) {
   const of = (...s) => p.previousFindings.filter((x) => s.includes(x.status));
   const fixed = of("fixed-verified"), worse = of("worse"), left = of("still-present", "improved"), unseen = of("not-re-observed");
   const list = (title, items) => items.length ? `<details><summary>${title}: ${items.length}</summary><ul class="small">${items.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ul></details>` : `<p class="small">${title}: none</p>`;
-  const small = Math.abs(d.delta) <= (p.noiseFloor ?? 5); // not calibrated: repeat audits have stayed within about 5
+  const small = Math.abs(d.delta) <= (p.noiseFloor ?? NOISE); // not calibrated: repeat audits have stayed within about 5
   return `<section class="since" aria-label="Since last time"><h3>Since last time (${fmtDate(p.previousDate)})</h3>
     <p>Score: ${d.previous} before, <b>${d.current}</b> now.${small ? ` ${d.delta ? "A change this small can be chance, so go" : "Go"} by the problems below.` : ""}</p>
     ${list("Fixed, and checked", fixed)}${list("Still there", left)}${worse.length ? list("Got worse", worse) : ""}${p.newProblems.length ? list("Reported for the first time", p.newProblems) : ""}
@@ -109,7 +116,7 @@ export function showSummary(el, a, { rerun, recheck }) {
     <div class="hero">
       <div class="bigscore" ><b>${r.combinedScore}</b><span>out of 100</span></div>
       <div><h2 tabindex="-1" style="margin:0 0 8px"><span class="sr-only">Result: </span><span class="verdict ${vclass(r.finalVerdict.verdict)}">${esc(r.finalVerdict.verdict)}</span></h2>
-        ${verdictText(r)}
+        ${verdictText(r)}${reasonLine(a)}
       </div>
     </div>
     ${guestNotes(r)}
@@ -137,12 +144,12 @@ const bare = (u) => String(u ?? "").replace(/^https?:\/\/(www\.)?|\/$/g, "");
 const outcome = (o) => ({ succeeded: "Got it done", gave_up: "Gave up", step_limit: "Ran out of time", stopped_for_safety: "Stopped for safety", error: "Hit an error" })[o] ?? o;
 const USE = { "would use": "v-Good", "might use": "v-Mediocre" };
 
-export function showReport(main, a, { rerun, versus = "" }) {
+export function showReport(main, a, { rerun, api, versus = "" }) {
   const r = a.report;
   const byKey = Object.fromEntries(r.findings.map((f) => [f.key, f]));
   const p = r.progress;
   const worst = r.biggestProblems.map((k) => byKey[k]).filter(Boolean);
-  const sections = [["verdict", "Result"], ...(p ? [["progress", "What changed"]] : []), ["problems", "Biggest problems"], ["prompts", "Fix them with Claude"], ["first", "First impressions"], ["overall", "Would they use it?"], ["scores", "Points"], ["confusion", "Every problem"], ["recs", "All suggestions"], ["walk", "Step by step"], ["abandon", "Where they'd leave"], ["competitors", "Similar sites"], ["a11y", "Accessibility"], ["evidence", "All screenshots"]];
+  const sections = [["verdict", "Result"], ...(p ? [["progress", "What changed"]] : []), ["problems", "Biggest problems"], ["prompts", "Fix them with Claude"], ["first", "First impressions"], ["overall", "Would they use it?"], ["scores", "Points"], ["confusion", "Every problem"], ["recs", "All suggestions"], ["walk", "Step by step"], ["abandon", "Where they'd leave"], ["competitors", "Reason to exist"], ["a11y", "Accessibility"], ["evidence", "All screenshots"]];
 
   main.innerHTML = `<div class="report">
   <nav class="toc" aria-label="Report sections">${sections.map(([id, l]) => `<a href="#/audit/${a.id}" data-jump="${id}">${esc(l)}</a>`).join("")}</nav>
@@ -154,7 +161,7 @@ export function showReport(main, a, { rerun, versus = "" }) {
       <div class="bigscore"><b>${r.combinedScore}</b><span>out of 100</span></div>
       <div>
         <p class="verdict ${vclass(r.finalVerdict.verdict)}">${esc(r.finalVerdict.verdict)}</p>
-        ${verdictText(r)}
+        ${verdictText(r)}${reasonLine(a)}
       </div>
     </div>
     ${guestNotes(r, p)}
@@ -206,8 +213,9 @@ export function showReport(main, a, { rerun, versus = "" }) {
   <h2 id="abandon">Where they'd leave</h2>
   <div class="grid g3">${r.personas.map((pp) => { const j = r.journeys.find((x) => x.persona === pp.persona); return `<section><h3 style="margin-top:0">${esc(PERSONA[pp.persona])}</h3>${j && j.outcome !== "not_run" ? `<p><span class="outcome">${esc(outcome(j.outcome))}</span> after ${j.steps.length} steps.</p>` : ""}<ul style="padding-left:20px">${pp.abandonmentPoints.map((x) => `<li><b>${esc(x.where)}:</b> ${esc(x.why)} ${x.evidence.length ? `<span class="muted small">(${esc(x.evidence.join(", "))})</span>` : ""}</li>`).join("") || "<li>No particular place.</li>"}</ul></section>`; }).join("")}</div>
 
-  <h2 id="competitors">Similar sites</h2>
+  <h2 id="competitors">Reason to exist</h2>
   ${renderCompetitors(r.competitors, a)}
+  ${a.canReason && api ? `<div class="findreason">${reasonHtml(a.reason)}</div>` : ""}
   ${versus}
 
   <h2 id="a11y">Accessibility</h2>
@@ -222,6 +230,8 @@ export function showReport(main, a, { rerun, versus = "" }) {
 
   main.querySelectorAll("[data-jump]").forEach((l) => (l.onclick = (e) => { e.preventDefault(); document.getElementById(l.dataset.jump)?.scrollIntoView({ behavior: "smooth" }); }));
   wireRerun(main, a, rerun);
+  const why = main.querySelector(".findreason");
+  if (why) wireReason(why, api, a.id, a.reason);
   // finding filters
   let pf = "all";
   const sev = new Set(["critical", "high", "medium", "low"]);
@@ -246,14 +256,15 @@ function renderJourney(j, a) {
 function renderCompetitors(c, a) {
   if (!c.performed) return `<p><b>Nobody looked for similar sites.</b> ${esc(c.limitation || "")}</p>`;
   return `${c.problemSolved ? `<p><b>What this site is for:</b> ${esc(c.problemSolved)}</p>` : ""}
-    <p><b>Reason to choose it:</b> <span class="verdict ${c.reasonToExist === "convincing" ? "v-Good" : c.reasonToExist === "weak" ? "v-Mediocre" : c.reasonToExist === "none-found" ? "v-Poor" : ""}">${esc({ convincing: "Convincing", weak: "Weak", "none-found": "None found" }[c.reasonToExist] ?? c.reasonToExist)}</span>. ${esc((c.necessityVerdict || "").replace(/^(convincing|weak|none[ -]found)\.\s*/i, ""))}</p>
+    <p><b>Is there one?</b> <span class="verdict ${REASON[c.reasonToExist]?.[1] ?? ""}">${esc(REASON[c.reasonToExist]?.[0] ?? c.reasonToExist)}</span>. ${esc((c.necessityVerdict || "").replace(/^(convincing|weak|none[ -]found)\.\s*/i, ""))}</p>
     ${c.originality ? `<p><b>Originality, ${c.originality.points} of 15:</b> ${esc(c.originality.rationale)}</p>` : ""}
-    <div class="tablewrap" tabindex="0" role="region" aria-label="Similar sites"><table><thead><tr><th>Site</th><th>What it offers</th><th>When we opened it</th></tr></thead><tbody>
+    ${c.differentiation ? `<p><b>What sets it apart:</b> ${esc(c.differentiation)}</p>` : ""}
+    ${c.underservedAudience ? `<p><b>Who nobody serves well yet:</b> ${esc(c.underservedAudience)}</p>` : ""}
+    <h3>Similar sites</h3>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Similar sites"><table class="rivals"><thead><tr><th>Site</th><th>What it offers</th><th>When we opened it</th></tr></thead><tbody>
       ${c.competitors.map((x) => `<tr><td><b>${esc(x.name)}</b><div class="small" style="overflow-wrap:anywhere">${esc(bare(x.url))}</div>${x.origin === "user-supplied" ? `<div class="small">You added this one</div>` : ""}</td><td>${esc(x.whatItOffers)}</td><td>${x.observed?.reachable ? `Loaded in ${(x.observed.loadMs / 1000).toFixed(1)} seconds and ${x.observed.mobileOverflow ? "doesn't fit" : "fits"} a phone${x.observed.evidence ? thumbs([x.observed.evidence], a) : ""}` : `Couldn't be opened. ${esc(x.observed?.error || "")}`}</td></tr>`).join("")}
     </tbody></table></div>
     ${c.comparison.length ? `<details><summary>Compare them in detail</summary><div class="tablewrap" tabindex="0" role="region" aria-label="Comparison"><table><thead><tr><th>Compared with</th><th>Ease of use</th><th>Accessibility</th><th>What it can do</th><th>Clarity</th><th>What's different</th><th>Value</th></tr></thead><tbody>${c.comparison.map((x) => `<tr class="small"><td><b>${esc(x.competitor)}</b></td><td>${esc(x.easeOfUse)}</td><td>${esc(x.accessibility)}</td><td>${esc(x.functionality)}</td><td>${esc(x.clarity)}</td><td>${esc(x.differentiation)}</td><td>${esc(x.valueProposition)}</td></tr>`).join("")}</tbody></table></div></details>` : ""}
-    ${c.differentiation ? `<p><b>What sets it apart:</b> ${esc(c.differentiation)}</p>` : ""}
-    ${c.underservedAudience ? `<p><b>Who nobody serves well yet:</b> ${esc(c.underservedAudience)}</p>` : ""}
     <details><summary>What was checked, and what is opinion</summary><p class="small">${esc(c.method)} ${esc(c.limitation || "")}</p><h3>Checked</h3><ul>${c.facts.map((x) => `<li>${esc(x)}</li>`).join("") || "<li>Nothing</li>"}</ul><h3>Opinion</h3><ul>${c.opinions.map((x) => `<li>${esc(x)}</li>`).join("") || "<li>Nothing</li>"}</ul></details>`;
 }
 
@@ -262,7 +273,7 @@ function renderProgress(a, p) {
   const label = { "fixed-verified": "Fixed, and checked", improved: "Improved", "still-present": "Still there", worse: "Worse", "not-re-observed": "Not seen this time" };
   return `<h2 id="progress">What changed since ${fmtDate(p.previousDate)}</h2>
   <div>
-    <div class="chips">${p.scoreDeltas.map((d) => `<div class="chip">${esc(d.persona === "combined" ? "Overall" : PERSONA[d.persona])}: <b>${d.current}</b> ${delta(d.delta)}</div>`).join("")}</div>
+    <div class="chips">${p.scoreDeltas.map((d) => `<div class="chip">${esc(d.persona === "combined" ? "Overall" : PERSONA[d.persona])}: <b>${d.current}</b> ${delta(d.delta, p.noiseFloor ?? NOISE)}</div>`).join("")}</div>
     <p class="small muted">${p.noiseFloor == null ? "Scores move by a few points by chance, even when nothing changed, so go by the problems rather than the number." : `Scores can move by up to ${p.noiseFloor} points by chance, so ignore smaller changes.`}</p>
     <p style="margin-top:14px"><b>Easier to use?</b> ${esc(p.narrative.easierToUse)}</p>
     <div class="grid g3">

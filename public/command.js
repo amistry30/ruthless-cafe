@@ -102,13 +102,14 @@ function counter(box) {
 
 // ---------------------------------------------------------------- results
 /** Fills in the result. False when there's nothing to ask about. */
-export async function resultFor(el, api, kind, id, jobs) {
+export async function resultFor(el, api, kind, id, jobs, ideaId) {
   if (kind === "idea") {
     const d = await api(`/api/runs/idea/${id}/result`);
     const here = jobs.enabled && jobs.installed;
     showIdeas(el, d, here);
     el.querySelectorAll("[data-change]").forEach((b) => (b.onclick = () => startFrom(d, b.closest("[data-idea]").dataset.idea)));
     if (here) testForms(el, api, id, d);
+    if (ideaId) goTo(el.querySelector(`[data-idea="${CSS.escape(ideaId)}"]`));
     return true;
   }
   const a = await api(`/api/audits/${id}`);
@@ -132,7 +133,7 @@ function showIdeas(el, d, here) {
   const votes = (id) => Object.entries(d.reactions).map(([p, list]) => ({ p, ...list.find((x) => x.idea_id === id) })).filter((x) => x.would_use);
   const rating = Object.fromEntries(d.verdict.ratings.map((r) => [r.idea_id, r]));
   const scores = (id) => { const now = tests(id).at(-1)?.scores ?? rating[id]?.scores ?? {}; return (d.criteria ?? []).filter((c) => now[c.id] != null).map((c) => `${esc(c.label)} ${now[c.id]}`).join(", "); };
-  const change = here ? `<p><button data-change>Change this idea</button></p>` : "";
+  const change = (id) => `<p class="row">${here ? `<button data-change>Change this idea</button>` : ""}<a class="btn" href="/api/runs/idea/${esc(d.id)}/share/${esc(id)}" title="One file that opens in any browser.">Download to share</a></p><p class="hint">The file to share leaves out what you wrote about your tests and the rest of what you typed, but the idea itself can mention it. Read it before you send it.</p>`;
   const links = (sites) => sites.map((s) => `<a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.name)}</a>`).join(", ");
   const reactions = (id) => votes(id).map((x) => `<li><b>${WHO[x.p]}: ${esc(x.would_use)}.</b> <span class="hand">${esc(x.reaction)}</span> ${esc(x.objection)}</li>`).join("");
   const picked = (p) => { const i = idea[p.idea_id]; const sites = (d.sites[p.idea_id] ?? []).filter((s) => s.observed?.reachable); return `<article class="card pick" data-idea="${esc(p.idea_id)}">
@@ -143,7 +144,7 @@ function showIdeas(el, d, here) {
         <p class="small">${esc(p.why)}</p><p class="small"><b>First version:</b> ${esc(i.first_version)}</p>
         <ul class="small">${reactions(p.idea_id)}</ul>
         ${sites.length ? `<p class="small"><b>Already out there:</b> ${links(sites)}</p>` : ""}
-      </details>${promptBlock(prompt[p.idea_id], "Copy prompt to build this")}${change}</article>`; };
+      </details>${promptBlock(prompt[p.idea_id], "Copy prompt to build this")}${change(p.idea_id)}</article>`; };
   const own = d.profile.ownIdea ? "I1" : null, ownPick = own && d.verdict.picks.find((p) => p.idea_id === own), ownCut = own && d.verdict.cut.find((c) => c.idea_id === own);
   const picks = d.verdict.picks.filter((p) => p.idea_id !== own), cuts = d.verdict.cut.filter((c) => c.idea_id !== own);
   const n = d.verdict.picks.length;
@@ -152,7 +153,7 @@ function showIdeas(el, d, here) {
       <h3>${esc(i.title)} <span class="muted small total">${tests(own).at(-1)?.total ?? total[own]} out of 20</span></h3><p>${esc(ownCut.reason)}</p>
       <dl><dt>Nobody has checked</dt><dd>${esc(i.key_assumption)}</dd>${d.research[own] ? `<dt>What others leave open</dt><dd>${esc(d.research[own].gap)}</dd>` : ""}${sites.length ? `<dt>Already out there</dt><dd>${links(sites)}</dd>` : ""}<dt>Scores out of 5</dt><dd class="marks">${scores(own)}</dd></dl>
       <ul class="small">${reactions(own)}</ul>
-      <div class="tested">${tests(own).map(testResult).join("")}</div><div class="testform"></div>${promptBlock(prompt[own], "Copy prompt anyway")}${change}</article>`; };
+      <div class="tested">${tests(own).map(testResult).join("")}</div><div class="testform"></div>${promptBlock(prompt[own], "Copy prompt anyway")}${change(own)}</article>`; };
   el.innerHTML = `<h2 tabindex="-1">${!own ? `Result: ${n} ${n === 1 ? "idea" : "ideas"} worth testing` : ownPick ? "Your idea is worth testing" : "Your idea didn't make it"}</h2>
     <p>${esc(d.verdict.bottom_line)}</p>
     <p class="notice small">These ideas have been criticized, not proven. The people reacting are simulated. Only a test with real people can show that anyone wants one.</p>
@@ -163,7 +164,7 @@ function showIdeas(el, d, here) {
       <ol><li>Open the Terminal and paste this. It makes an empty folder and starts Claude Code in it:<pre class="prompt">mkdir -p ~/my-idea && cd ~/my-idea && claude</pre></li><li>Press <b>Copy prompt to build this</b> under the idea you like, then paste it into Claude Code.</li></ol>
       <p class="small muted">Building uses your Claude plan like any other Claude Code session.</p></details>` : ""}
     <p id="copystatus" class="sr-only" aria-live="polite"></p>
-    ${cuts.length ? `<details class="card" style="margin-top:14px"><summary>${own ? (cuts.length === 1 ? "The changed version that was cut" : `The ${cuts.length} changed versions that were cut`) : `The ${cuts.length} that were cut`}, and why</summary><ul class="small">${cuts.map((c) => `<li><b>${esc(idea[c.idea_id]?.title)}</b> (${total[c.idea_id]}/20): ${esc(c.reason)}${promptBlock(prompt[c.idea_id], "Copy prompt anyway")}</li>`).join("")}</ul></details>` : ""}`;
+    ${cuts.length ? `<details class="card" style="margin-top:14px"><summary>${own ? (cuts.length === 1 ? "The changed version that was cut" : `The ${cuts.length} changed versions that were cut`) : `The ${cuts.length} that were cut`}, and why</summary><ul class="small">${cuts.map((c) => `<li data-idea="${esc(c.idea_id)}"><b>${esc(idea[c.idea_id]?.title)}</b> (${total[c.idea_id]}/20): ${esc(c.reason)}${promptBlock(prompt[c.idea_id], "Copy prompt anyway")}</li>`).join("")}</ul></details>` : ""}`;
 }
 
 /** Opens the form with this idea in it, to edit and have judged as their own. Nothing runs until they press Start. */
@@ -182,12 +183,19 @@ const testResult = (t) => `<div class="retested" tabindex="-1"><p><b>After your 
   ${t.changes.length ? `<ul class="small">${t.changes.map((c) => `<li><b>${esc(c.label)} went ${c.to > c.from ? "up" : "down"} from ${c.from} to ${c.to}.</b> ${esc(c.because)}</li>`).join("")}</ul>` : ""}<p><b>Next:</b> ${esc(t.next)}</p>
   <details><summary>What you told the critic on ${esc(new Date(t.at).toLocaleDateString([], { month: "short", day: "numeric" }))}</summary><p class="small said">${esc(t.happened)}</p></details></div>`;
 
+/** For a link to one idea: its week if there's one going, otherwise the idea itself. */
+function goTo(card) {
+  if (!card) return;
+  const h = card.querySelector(".week h4") ?? card.querySelector("h3, b");
+  card.closest("details")?.setAttribute("open", "");
+  h.tabIndex = -1;
+  h.scrollIntoView();
+  h.focus({ preventScroll: true });
+}
+
 /** Under each idea: plan a week to test it, then say how that went, and only that idea is judged again. */
 function testForms(el, api, id, d) {
-  let goTo;
-  try { goTo = sessionStorage.getItem("ruthless-week"); sessionStorage.removeItem("ruthless-week"); } catch { /* private window */ }
   for (const card of el.querySelectorAll(".pick")) follow(card);
-  if (goTo) { const h = el.querySelector(`[data-idea="${CSS.escape(goTo)}"] .week h4`); h?.scrollIntoView(); h?.focus({ preventScroll: true }); }
 
   function follow(card) {
     const ideaId = card.dataset.idea, slot = card.querySelector(".testform"), box = `t-${ideaId}`;

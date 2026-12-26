@@ -9,9 +9,11 @@ import { officeFixerPrompt, RECHECK_TOOLS, recheckerPrompt } from "./agents/temp
 import { createFix, finishFix, siteCopy } from "./fixes.js";
 import { MAX_RUN_USD, payingKey } from "./pay.js";
 import { activePlan, closePlan, filledIn, PLAN_PROMPT, planInput, sheetReport, startPlan, type IdeaPlan } from "./plan.js";
+import { canReason, REASON_PROMPT, reasonInput, saveReason, type Reason } from "./reason.js";
 import { judged, readTests, retestInput, RETEST_PROMPT, saveTest, type IdeaTest } from "./retest.js";
 import { recordScene } from "./scene.js";
 import { dropForm, failRun, getRun, ideaResult, linkedRun, reportText, runDir, saveForm, saveRunUsage, type RunKind, type RunUsage } from "./runs.js";
+import type { AuditReport } from "./types.js";
 
 /**
  * Runs /audit and /idea from the office page by starting Claude Code in the background, signed in as
@@ -334,6 +336,15 @@ export async function planWeek(id: string, ideaId: string): Promise<IdeaPlan> {
   const plan = startPlan(dir, ideaId, await oneQuestion("sonnet", PLAN_PROMPT, input));
   if (!plan) throw new JobError("The plan couldn't be read, so nothing was saved. Try again.");
   return plan;
+}
+
+/** Better reasons for a graded site to exist, from what the similar sites were seen to offer. */
+export async function findReason(id: string, report: AuditReport, knows: string): Promise<Reason> {
+  const dir = runDir("audit", id);
+  if (!dir || !canReason(report)) throw new JobError("This report has no similar sites to compare with. Grade the site again first.");
+  const reason = saveReason(dir, report, knows, await oneQuestion("sonnet", REASON_PROMPT, reasonInput(report, knows)));
+  if (!reason) throw new JobError("The answer couldn't be read, so nothing was saved. Try again.");
+  return reason;
 }
 
 /** The owner tried an idea's test: the critic judges that one idea again, on their sheet if they kept one. */

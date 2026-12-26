@@ -1,6 +1,5 @@
-import { CATS, esc, fmtDate, shotUrl, vclass } from "./report.js";
+import { CATS, esc, fmtDate, NOISE, shotUrl, vclass } from "./report.js";
 /** Two graded sites next to each other. Built from the two saved reports, so opening it uses no Claude. */
-const NOISE = 5; // the same site graded twice has stayed within about this many points
 const bare = (u) => String(u ?? "").replace(/^https?:\/\/(www\.)?|\/$/g, "");
 const RANK = { critical: 0, high: 1, medium: 2, low: 3 };
 

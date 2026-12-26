@@ -87,5 +87,12 @@ test("in the browser: pick two, see them, on a computer and a phone", async () =
     assert.deepEqual((await runAxe(page)).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`), []);
     assert.ok(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), `${width}: no sideways scrolling`);
   }
+  // The history page, on a phone: the table scrolls by itself, and small changes aren't dressed up as progress
+  add("https://mine.example/", 65, []); add("https://mine.example/", 80, []);
+  await page.goto(`${base}/#/site/${db.upsertSite("https://mine.example/", {}).id}`);
+  await page.getByRole("heading", { name: "Every run" }).waitFor();
+  assert.ok(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "history: no sideways scrolling");
+  assert.deepEqual(await page.locator("tbody .muted, tbody .delta-up").allInnerTexts(), ["up 15", "up 3"]);
+  assert.equal(await page.locator("tbody .delta-up").count(), 1);
   assert.deepEqual(errors, []);
 });

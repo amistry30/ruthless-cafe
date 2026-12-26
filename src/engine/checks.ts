@@ -83,6 +83,7 @@ function sevFromImpact(impact: string | null): Severity {
 
 export const NOT_ENGLISH = "The site isn't in English, so the automated checks for an About page, contact details, a privacy policy, a skip link and jargon only count when they find something.";
 
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 export function buildChecks(r: ScriptedResults, net: NetworkLog): CheckResult[] {
   const checks: CheckResult[] = [];
   const home = r.home.snap;
@@ -141,9 +142,9 @@ export function buildChecks(r: ScriptedResults, net: NetworkLog): CheckResult[] 
   // navigation
   if (r.nav.length) {
     const broken = r.nav.filter((n) => !n.ok);
-    add({ id: "nav.no-broken-pages", label: "Menu pages load", passed: broken.length === 0, value: broken.map((b) => `${b.text}: ${b.status ?? b.error}`), evidence: broken.map((b) => b.evidence), severity: "high", problemType: "technical", personas: ALL, plain: `${broken.length} menu link(s) lead to broken pages: ${broken.map((b) => `"${b.text}"`).join(", ")}.`, fix: "Fix or remove broken menu links." });
+    add({ id: "nav.no-broken-pages", label: "Menu pages load", passed: broken.length === 0, value: broken.map((b) => `${b.text}: ${b.status ?? b.error}`), evidence: broken.map((b) => b.evidence), severity: "high", problemType: "technical", personas: ALL, plain: `${count(broken.length, "menu link leads", "menu links lead")} to broken pages: ${broken.map((b) => `"${b.text}"`).join(", ")}.`, fix: "Fix or remove broken menu links." });
     const noH1 = r.nav.filter((n) => n.ok && !n.h1);
-    add({ id: "nav.pages-have-headings", label: "Menu pages say what they are", passed: noH1.length === 0, value: noH1.map((n) => n.text), evidence: noH1.map((n) => n.evidence), severity: "low", problemType: "cognitive", personas: ["inexperienced"], plain: `${noH1.length} menu page(s) have no main heading, so visitors can't confirm they landed in the right place.`, fix: "Give every page a clear <h1> that matches the menu label." });
+    add({ id: "nav.pages-have-headings", label: "Menu pages say what they are", passed: noH1.length === 0, value: noH1.map((n) => n.text), evidence: noH1.map((n) => n.evidence), severity: "low", problemType: "cognitive", personas: ["inexperienced"], plain: `${count(noH1.length, "menu page has", "menu pages have")} no main heading, so visitors can't confirm they landed in the right place.`, fix: "Give every page a clear <h1> that matches the menu label." });
   } else if (!r.botWalls?.length && (r.sectionMenu ?? 0) < 2 && !home.looseMenu) {
     add({ id: "nav.exists", label: "Site has a visible menu", passed: false, value: null, evidence: he, severity: "medium", problemType: "practical", personas: ["inexperienced", "impatient"], plain: "No navigation menu links were found in the page header.", fix: "Add a simple header menu with the 4–6 most important pages." });
   }
@@ -152,7 +153,7 @@ export function buildChecks(r: ScriptedResults, net: NetworkLog): CheckResult[] 
   const m = r.mobile.snap;
   if (m) {
     const me = r.mobile.evidence ? [r.mobile.evidence] : [];
-    add({ id: "mobile.fits-screen", label: "Fits a phone screen without sideways scrolling", passed: !m.horizontalOverflow, value: { scrollWidth: m.scrollWidth, viewport: m.viewport.w }, evidence: me, severity: "high", problemType: "practical", personas: ALL, plain: `On a phone the page is ${m.scrollWidth}px wide on a ${m.viewport.w}px screen, so content is cut off or people have to scroll sideways.`, fix: "Find the element that's too wide (often a fixed-width image, table or container) and make it responsive with max-width: 100%." });
+    add({ id: "mobile.fits-screen", label: "Fits a phone screen without sideways scrolling", passed: !m.horizontalOverflow, value: { scrollWidth: m.scrollWidth, viewport: m.viewport.w }, evidence: me, severity: "high", problemType: "practical", personas: ALL, plain: `On a phone the page is wider than the screen (${m.scrollWidth}px), so content is cut off or people have to scroll sideways.`, fix: "Find the element that's too wide (often a fixed-width image, table or container) and make it responsive with max-width: 100%." });
     add({ id: "mobile.viewport-meta", label: "Mobile viewport configured", passed: m.hasViewportMeta, evidence: me, severity: "high", problemType: "technical", personas: ALL, plain: "The page doesn't tell phones how to scale it, so it shows a tiny zoomed-out desktop page.", fix: "Add <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">." });
     const small = m.interactive.filter((e) => e.inViewport && (e.w < 24 || e.h < 24) && e.tag !== "input");
     add({ id: "mobile.tap-targets", label: "Tap targets are big enough", passed: small.length <= 2, value: small.map((e) => `${e.name || e.tag} (${e.w}x${e.h})`).slice(0, 10), evidence: me, severity: small.length > 8 ? "medium" : "low", problemType: "practical", personas: ["inexperienced", "impatient"], plain: `${small.length} tappable items on the first phone screen are smaller than 24×24 pixels — easy to miss or hit the wrong one.`, fix: "Make buttons and links at least 44×44px on touch screens, with space between them." });
@@ -179,9 +180,9 @@ export function buildChecks(r: ScriptedResults, net: NetworkLog): CheckResult[] 
   if (realForms.length) {
     const fe = realForms.map((f) => f.evidence!).filter(Boolean);
     const unlabeled = realForms.flatMap((f) => f.form.fields.filter((x) => !x.hasLabel));
-    add({ id: "forms.labels", label: "Form fields have labels", passed: unlabeled.length === 0, value: unlabeled.map((u) => u.placeholder || u.name || u.type), evidence: fe, severity: "medium", problemType: "practical", personas: ["inexperienced"], plain: `${unlabeled.length} form field(s) have no label${unlabeled.some((u) => u.placeholderOnly) ? " — only grey placeholder text that vanishes as soon as you start typing" : ""}.`, fix: "Put a permanent visible label above each field." });
+    add({ id: "forms.labels", label: "Form fields have labels", passed: unlabeled.length === 0, value: unlabeled.map((u) => u.placeholder || u.name || u.type), evidence: fe, severity: "medium", problemType: "practical", personas: ["inexperienced"], plain: `${count(unlabeled.length, "form field has", "form fields have")} no label${unlabeled.some((u) => u.placeholderOnly) ? ", only grey placeholder text that vanishes as soon as you start typing" : ""}.`, fix: "Put a permanent visible label above each field." });
     const reqNoMarker = realForms.flatMap((f) => f.form.fields.filter((x) => x.required && !/\*|required/i.test(x.label)));
-    add({ id: "forms.required-marked", label: "Required fields are marked", passed: reqNoMarker.length === 0, value: reqNoMarker.map((x) => x.label || x.name), evidence: fe, severity: "low", problemType: "cognitive", personas: ["inexperienced", "impatient"], plain: `${reqNoMarker.length} required field(s) aren't marked as required, so people only find out when they get an error.`, fix: "Mark required fields with \"(required)\" in the label, or mark the optional ones." });
+    add({ id: "forms.required-marked", label: "Required fields are marked", passed: reqNoMarker.length === 0, value: reqNoMarker.map((x) => x.label || x.name), evidence: fe, severity: "low", problemType: "cognitive", personas: ["inexperienced", "impatient"], plain: `${count(reqNoMarker.length, "required field isn't", "required fields aren't")} marked as required, so people only find out when they get an error.`, fix: "Mark required fields with \"(required)\" in the label, or mark the optional ones." });
     const noCustom = realForms.filter((f) => f.validation.length > 0 && !f.customErrors);
     add({ id: "forms.helpful-errors", label: "Forms give helpful error messages", passed: noCustom.length === 0, value: noCustom.map((f) => f.validation.slice(0, 3)), evidence: fe, severity: "low", problemType: "cognitive", personas: ["inexperienced"], plain: "When the form is incomplete, it relies on the browser's generic pop-up messages instead of explaining what's wrong in plain words next to the field.", fix: "Show a clear message next to each problem field (e.g. \"Please enter your email so we can reply\")." });
     const fieldCount = Math.max(...realForms.map((f) => f.form.fields.length));
@@ -217,9 +218,9 @@ export function buildChecks(r: ScriptedResults, net: NetworkLog): CheckResult[] 
     const le = li.evidence ? [li.evidence] : [];
     if (li.pages.length) {
       const broken = li.pages.filter((n) => !n.ok);
-      add({ id: "app.pages-load", label: "App pages load", passed: broken.length === 0, value: broken.map((b) => `${b.text}: ${b.status ?? b.error}`), evidence: broken.map((b) => b.evidence), severity: "high", problemType: "technical", personas: ALL, plain: `Inside the logged-in app, ${broken.length} menu link(s) lead to broken pages: ${broken.map((b) => `"${b.text}"`).join(", ")}.`, fix: "Fix or remove the broken links in the app's navigation." });
+      add({ id: "app.pages-load", label: "App pages load", passed: broken.length === 0, value: broken.map((b) => `${b.text}: ${b.status ?? b.error}`), evidence: broken.map((b) => b.evidence), severity: "high", problemType: "technical", personas: ALL, plain: `Inside the logged-in app, ${count(broken.length, "menu link leads", "menu links lead")} to broken pages: ${broken.map((b) => `"${b.text}"`).join(", ")}.`, fix: "Fix or remove the broken links in the app's navigation." });
       const noH1 = li.pages.filter((n) => n.ok && !n.h1);
-      add({ id: "app.pages-have-headings", label: "App pages say what they are", passed: noH1.length === 0, value: noH1.map((n) => n.text), evidence: noH1.map((n) => n.evidence), severity: "low", problemType: "cognitive", personas: ["inexperienced"], plain: `Inside the app, ${noH1.length} page(s) have no main heading, so people can't confirm where they are.`, fix: "Give every app screen a clear <h1> that matches its menu label." });
+      add({ id: "app.pages-have-headings", label: "App pages say what they are", passed: noH1.length === 0, value: noH1.map((n) => n.text), evidence: noH1.map((n) => n.evidence), severity: "low", problemType: "cognitive", personas: ["inexperienced"], plain: `Inside the app, ${count(noH1.length, "page has", "pages have")} no main heading, so people can't confirm where they are.`, fix: "Give every app screen a clear <h1> that matches its menu label." });
     }
     if (li.axe && !li.axe.error) {
       for (const v of li.axe.violations) {

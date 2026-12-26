@@ -80,6 +80,25 @@ function bestIdea(dir: string, rec: IdeaRecord): Run["best"] {
   return all.sort((a, b) => b.total - a.total)[0];
 }
 
+/** One idea on the "Your ideas" page. */
+export interface ShelfIdea { runId: string; ideaId: string; title: string; pitch: string; goal: IdeaGoal; /** Something they thought of themselves. */ own: boolean; total: number; state: "testing" | "worth" | "cut"; day?: number; /** The critic's decision after the last test. */ decision?: string; next?: string; at: string }
+/** Every idea from every finished brainstorm, best first. Made from what's already saved. */
+export function allIdeas(): ShelfIdea[] {
+  const root = path.join(config.dataDir, FOLDER.idea), out: ShelfIdea[] = [];
+  for (const runId of fs.existsSync(root) ? fs.readdirSync(root) : []) {
+    const dir = runDir("idea", runId), rec = dir && ideaRecord(dir);
+    if (!rec) continue;
+    const total = ideaTotals(dir, rec), tests = readTests(dir), plans = readPlans(dir).filter((p) => !p.judgedAt);
+    for (const i of rec.ideas) {
+      const last = tests.filter((t) => t.ideaId === i.id).at(-1), plan = plans.find((p) => p.ideaId === i.id);
+      // A test with real people outranks what the critic guessed before it
+      const alive = last ? last.decision !== "stop" : rec.verdict.picks.some((p) => p.idea_id === i.id);
+      out.push({ runId, ideaId: i.id, title: i.title, pitch: i.pitch, goal: rec.profile.goal as IdeaGoal, own: !!rec.profile.ownIdea && i.id === "I1", total: total(i.id), state: plan ? "testing" : alive ? "worth" : "cut", ...(plan ? { day: dayOf(plan.at) } : {}), ...(last ? { decision: last.decision, next: last.next } : {}), at: rec.createdAt });
+    }
+  }
+  return out.sort((a, b) => b.total - a.total || b.at.localeCompare(a.at));
+}
+
 export function listRuns(limit = 30): Run[] {
   const all = (kind: RunKind) => { const d = path.join(config.dataDir, FOLDER[kind]); return fs.existsSync(d) ? fs.readdirSync(d).map((id) => getRun(kind, id)) : []; };
   return [...db.recentAuditIds(limit).map((id) => getRun("audit", id)), ...all("idea"), ...all("fix"), ...all("recheck")]

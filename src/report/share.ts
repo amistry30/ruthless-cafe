@@ -11,13 +11,13 @@ import { CATEGORIES, SEVERITY_RANK, type AuditReport, type Evidence, type Findin
  * the person who ran the audit stays out: the test account and everything seen while signed in, their
  * own tasks, and anything after the "?" in an address.
  */
-const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+export const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 /** Prose without "(E2, E9)": the numbers mean nothing without the evidence list. */
 const prose = (s: string) => esc(s.replace(/\s*[([]E\d+(?:\s*(?:,|and|-|–|to)\s*E\d+)*[)\]]/g, "").trim());
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return "website"; } };
 const address = (u: string) => { try { const x = new URL(u); return `${host(u)}${x.pathname === "/" ? "" : x.pathname}`; } catch { return ""; } };
-const link = (u: string, label: string) => (/^https?:\/\//i.test(u) ? `<a href="${esc(u.split(/[?#]/)[0])}" rel="noopener noreferrer">${esc(label)}</a>` : esc(label));
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+export const link = (u: string, label: string) => (/^https?:\/\//i.test(u) ? `<a href="${esc(u.split(/[?#]/)[0])}" rel="noopener noreferrer">${esc(label)}</a>` : esc(label));
+export const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 export const shareName = (r: AuditReport) => `ruthless-${host(r.finalUrl).replace(/[^a-z0-9.-]/gi, "")}-${r.generatedAt.slice(0, 10)}.html`;
 
@@ -47,6 +47,16 @@ blockquote{margin:0 0 12px;padding:0 0 0 14px;border-left:0;padding-left:0}ul{pa
 @media (max-width:520px){h1{font-size:33px}h2{font-size:27px}}
 @page{margin:15mm}
 @media print{body{background:#fff;font-size:11pt}main{max-width:none;padding:0}.card,figure,tr,li{break-inside:avoid}h2,h3{break-after:avoid}img{max-height:4.8cm}h2{margin-top:24px}.verdict{margin:16px 0}.card{padding:14px;margin-bottom:12px}.sign{padding:6px 14px 14px}}
+`;
+
+/** One file that works offline: no scripts, and nothing loaded from anywhere. `title` and `body` are HTML already. */
+export const sharePage = (title: string, body: string) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'">
+<title>${title}</title><style>${CSS}</style></head><body id="top"><header class="sign"><div><img src="data:image/svg+xml;base64,${asset("logo.svg")}" alt="">Ruthless Cafe</div></header><main>
+${body}
+<p class="small soft">Made with Ruthless Cafe.</p>
+</main></body></html>
 `;
 
 export function toShareable(r: AuditReport, evidence: Evidence[], dir: string): string {
@@ -86,11 +96,7 @@ export function toShareable(r: AuditReport, evidence: Evidence[], dir: string): 
   const ai = r.mode !== "heuristic";
   const name = host(r.finalUrl);
 
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'">
-<title>${esc(name)}: what first-time visitors run into</title><style>${CSS}</style></head><body id="top"><header class="sign"><div><img src="data:image/svg+xml;base64,${asset("logo.svg")}" alt="">Ruthless Cafe</div></header><main>
-<h1>${esc(name)}: what first-time visitors run into</h1>
+  return sharePage(`${esc(name)}: what first-time visitors run into`, `<h1>${esc(name)}: what first-time visitors run into</h1>
 <p class="soft">${link(r.finalUrl, address(r.finalUrl))}, checked on ${day(r.generatedAt)}</p>
 <div class="verdict"><div class="score"><b>${r.combinedScore}</b><small>out of 100</small></div><div><h2 style="margin:0 0 8px" class="v ${esc(r.finalVerdict.verdict.split(" ")[0])}">${esc(r.finalVerdict.verdict)}</h2>${r.finalVerdict.explanation.split(/\n+/).map((x) => `<p>${prose(x)}</p>`).join("")}</div></div>
 ${home ? `<figure>${image(home, `The first screen of ${name} on a computer`)}<figcaption>The first screen on a computer</figcaption></figure>` : ""}
@@ -105,8 +111,5 @@ ${similar.length ? `<h2>Similar sites</h2><p>${prose(r.competitors.differentiati
 <h2>How this was checked</h2>
 <p>${ai ? "Three simulated visitors, played by AI, used the site in a real browser: one who isn't good with computers, one who is impatient and one who is skeptical. They aren't real people, so treat their views as a careful first opinion, not as user research." : "This report comes from automated checks only. No AI or person judged the site."} Automated checks measured things like loading time, text size and accessibility.</p>
 <p>Nothing was bought, sent or signed up for. ${esc(r.accessibility.disclaimer)}</p>
-${limits.length ? `<ul class="small">${limits.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
-<p class="small soft">Made with Ruthless Cafe.</p>
-</main></body></html>
-`;
+${limits.length ? `<ul class="small">${limits.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}`);
 }

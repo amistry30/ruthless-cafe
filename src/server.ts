@@ -11,13 +11,15 @@ import { providerStatus } from "./providers/index.js";
 import { enqueueAudit, events, queueState } from "./queue.js";
 import { buildFixPrompts, fixPromptsMarkdown } from "./report/fixPrompts.js";
 import { shareName, toShareable } from "./report/share.js";
+import { ideaShareName, ideaToShare } from "./report/shareIdea.js";
 import { toMarkdown } from "./report/markdown.js";
-import { ask, auditPrompt, chat, currentJob, findClaude, ideaPrompt, JobError, lastUsage, planWeek, retest, shutdownJobs, startFix, startJob, stopAsking, stopJob } from "./jobs.js";
+import { ask, auditPrompt, chat, currentJob, findClaude, findReason, ideaPrompt, JobError, lastUsage, planWeek, retest, shutdownJobs, startFix, startJob, stopAsking, stopJob } from "./jobs.js";
 import { applyFix, canPick, changes, FixError, getFix, pickFolder, undoFix } from "./fixes.js";
 import { pay, setPay } from "./pay.js";
 import { activePlan, dayOf, filledIn, saveSheet, Sheet } from "./plan.js";
+import { canReason, MAX_KNOWS, readReason } from "./reason.js";
 import { MAX_HAPPENED } from "./retest.js";
-import { deleteRun, getRun, ideaResult, listRuns, loadScene, recheckResult, runDir, runUsage, type RunKind } from "./runs.js";
+import { allIdeas, deleteRun, getRun, ideaResult, listRuns, loadScene, recheckResult, runDir, runUsage, type RunKind } from "./runs.js";
 import { readScene } from "./scene.js";
 import { BlockedUrlError, validateAuditTarget } from "./security/urlGuard.js";
 
@@ -132,33 +134,33 @@ function auditPayload(id: string) {
 
 app.get("/api/audits/:id", (req, res) => {
   const p = auditPayload(req.params.id);
-  if (!p) return void res.status(404).json({ error: "not found" });
-  res.json(p);
+  if (!p) return void res.status(404).json({ error: "There's no such report. It may have been deleted." });
+  res.json({ ...p, canReason: canReason(p.report), reason: readReason(runDir("audit", p.id)) });
 });
 
 app.get("/api/audits/:id/report.md", (req, res) => {
   const p = auditPayload(req.params.id);
-  if (!p?.report) return void res.status(404).send("not found");
+  if (!p?.report) return void res.status(404).send("There's no such report. It may have been deleted.");
   res.type("text/markdown").setHeader("Content-Disposition", `attachment; filename="ruthless-${p.id.slice(0, 8)}.md"`);
   res.send(toMarkdown(p.report, p.evidence, p.id));
 });
 
 app.get("/api/audits/:id/share", (req, res) => {
   const p = auditPayload(req.params.id);
-  if (!p?.report) return void res.status(404).send("not found");
+  if (!p?.report) return void res.status(404).send("There's no such report. It may have been deleted.");
   res.type("text/html").setHeader("Content-Disposition", `attachment; filename="${shareName(p.report)}"`);
   res.send(toShareable(p.report, p.evidence, db.auditDir(p.id)));
 });
 
 app.get("/api/audits/:id/prompts", (req, res) => {
   const p = auditPayload(req.params.id);
-  if (!p?.report) return void res.status(404).json({ error: "not found" });
+  if (!p?.report) return void res.status(404).json({ error: "There's no such report. It may have been deleted." });
   res.json(buildFixPrompts(p.report, p.evidence, p.id));
 });
 
 app.get("/api/audits/:id/prompts.md", (req, res) => {
   const p = auditPayload(req.params.id);
-  if (!p?.report) return void res.status(404).send("not found");
+  if (!p?.report) return void res.status(404).send("There's no such report. It may have been deleted.");
   res.type("text/markdown").setHeader("Content-Disposition", `attachment; filename="ruthless-fix-prompts-${p.id.slice(0, 8)}.md"`);
   res.send(fixPromptsMarkdown(buildFixPrompts(p.report, p.evidence, p.id)));
 });
@@ -192,7 +194,7 @@ app.get("/api/sites", (_req, res) => res.json(db.listSites()));
 
 app.get("/api/sites/:id", (req, res) => {
   const site = db.getSite(Number(req.params.id));
-  if (!site) return void res.status(404).json({ error: "not found" });
+  if (!site) return void res.status(404).json({ error: "There's no such site. It may have been deleted." });
   const audits = db.listAuditsForSite(site.id).map((a) => {
     const row = a as Record<string, unknown>;
     return { ...row, persona_scores: row.persona_scores ? JSON.parse(String(row.persona_scores)) : null };
@@ -201,7 +203,10 @@ app.get("/api/sites/:id", (req, res) => {
 });
 
 // ---------- the office: watch agents live or replay them ----------
-app.get("/api/runs", (_req, res) => res.json(listRuns()));
+app.get("/api/ideas", (_req, res) => res.json(allIdeas()));
+
+// The page asks for everything once, then only looks for what's new
+app.get("/api/runs", (req, res) => res.json(listRuns(req.query.all ? 100_000 : 30)));
 
 app.get("/api/runs/:kind/:id/scene", (req, res) => {
   const { kind, id } = req.params;
@@ -244,7 +249,7 @@ app.get("/api/runs/:kind/:id/live", (req, res) => {
 app.get("/api/runs/:kind/:id/result", (req, res) => {
   const { kind, id } = req.params;
   const r = kind === "idea" ? ideaResult(id) : kind === "recheck" ? recheckResult(id) : null;
-  if (!r) return void res.status(404).json({ error: "not found" });
+  if (!r) return void res.status(404).json({ error: "There's no such run. It may have been deleted." });
   res.json(r);
 });
 
@@ -272,6 +277,12 @@ const NewJob = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("idea"), goal: z.enum(["startup", "passion"]), interests: z.string().trim().min(3).max(1500).optional(), ownIdea: z.string().trim().min(15).max(1500).optional(), skills: Short, time: Short, constraints: Short }).refine((d) => d.ownIdea || d.interests),
 ]);
 
+app.get("/api/runs/idea/:id/share/:ideaId", (req, res) => {
+  const d = ideaResult(String(req.params.id)) as Parameters<typeof ideaToShare>[0] | null, html = d && ideaToShare(d, String(req.params.ideaId));
+  if (!html) return void res.status(404).send("There's no such run. It may have been deleted.");
+  res.type("text/html").setHeader("Content-Disposition", `attachment; filename="${ideaShareName(d, String(req.params.ideaId))}"`);
+  res.send(html);
+});
 app.get("/api/runs/:kind/:id/usage", (req, res) => res.json(runUsage(String(req.params.kind), String(req.params.id))));
 
 app.get("/api/jobs/current", (_req, res) => res.json({ enabled: onlyMe, installed: onlyMe && !!findClaude(), canPick: onlyMe && canPick, job: onlyMe ? currentJob() : null, usage: lastUsage(), pay: onlyMe ? pay() : null }));
@@ -316,7 +327,7 @@ app.post("/api/folder", localOnly, async (_req, res) => {
 app.post("/api/fixes", localOnly, (req, res) => {
   const p = z.object({ auditId: z.string(), folder: z.string().max(2000) }).safeParse(req.body);
   const a = p.success && runDir("audit", p.data.auditId) ? db.getAudit(p.data.auditId) : null;
-  if (!p.success || !a?.report) return void res.status(404).json({ error: "not found" });
+  if (!p.success || !a?.report) return void res.status(404).json({ error: "There's no such run. It may have been deleted." });
   try {
     const { combined } = buildFixPrompts(JSON.parse(a.report), JSON.parse(a.evidence ?? "[]"), a.id);
     res.status(202).json(startFix({ id: a.id, url: a.url, prompt: combined.prompt }, p.data.folder));
@@ -329,14 +340,14 @@ app.post("/api/fixes", localOnly, (req, res) => {
 app.get("/api/fixes/:id", localOnly, (req, res) => {
   const id = String(req.params.id);
   const fix = runDir("fix", id) && getFix(id);
-  if (!fix) return void res.status(404).json({ error: "not found" });
+  if (!fix) return void res.status(404).json({ error: "There's no such run. It may have been deleted." });
   const { applied: _applied, ...rest } = fix;
   res.json({ ...rest, changes: fix.status === "completed" ? changes(id) : [] });
 });
 for (const [what, run] of [["apply", (id: string, files: string[]) => applyFix(id, files)], ["undo", (id: string) => undoFix(id)]] as const) {
   app.post(`/api/fixes/:id/${what}`, localOnly, (req, res) => {
     const id = String(req.params.id), files = z.array(z.string()).max(5000).catch([]).parse(req.body?.files);
-    if (!runDir("fix", id)) return void res.status(404).json({ error: "not found" });
+    if (!runDir("fix", id)) return void res.status(404).json({ error: "There's no such run. It may have been deleted." });
     try { res.json(run(id, files)); } catch (e) { res.status(e instanceof FixError ? 409 : 500).json({ error: (e as Error).message }); }
   });
 }
@@ -361,7 +372,7 @@ app.post("/api/runs/:kind/:id/ask", localOnly, async (req, res) => {
   const { kind, id } = req.params as { kind: string; id: string };
   const q = z.string().trim().min(2).max(1000).safeParse(req.body?.question);
   if (!q.success) return void res.status(400).json({ error: "Type a question first." });
-  if (!runDir(kind, id)) return void res.status(404).json({ error: "not found" });
+  if (!runDir(kind, id)) return void res.status(404).json({ error: "There's no such run. It may have been deleted." });
   // One JSON object per line: {text} as it's written, then {done} or {error}
   const send = (o: unknown) => { if (!res.headersSent) res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-cache" }); res.write(`${JSON.stringify(o)}\n`); };
   let over = false;
@@ -376,10 +387,20 @@ app.post("/api/runs/:kind/:id/ask", localOnly, async (req, res) => {
   res.end();
 });
 
+app.post("/api/audits/:id/reason", localOnly, async (req, res) => {
+  const p = auditPayload(String(req.params.id)), knows = z.string().trim().max(MAX_KNOWS).default("").safeParse(req.body?.knows);
+  if (!p?.report) return void res.status(404).json({ error: "There's no such report. It may have been deleted." });
+  if (!knows.success) return void res.status(400).json({ error: `Keep it under ${MAX_KNOWS} characters.` });
+  let over = false;
+  res.on("close", () => { if (!over) stopAsking(); });
+  try { res.json(await findReason(p.id, p.report, knows.data)); } catch (e) { jobFail(res, e); }
+  over = true;
+});
+
 const IdeaId = z.string().regex(/^I\d{1,2}$/);
 app.post("/api/runs/idea/:id/plans", localOnly, async (req, res) => {
   const id = String(req.params.id), ideaId = IdeaId.safeParse(req.body?.ideaId), dir = runDir("idea", id);
-  if (!dir || !ideaId.success) return void res.status(404).json({ error: "not found" });
+  if (!dir || !ideaId.success) return void res.status(404).json({ error: "There's no such run. It may have been deleted." });
   const now = activePlan(dir, ideaId.data);
   if (now && filledIn(now)) return void res.status(409).json({ error: "You've already written results on this week's sheet. Get a new score first, then plan the next week." });
   let over = false;
@@ -389,7 +410,7 @@ app.post("/api/runs/idea/:id/plans", localOnly, async (req, res) => {
 });
 app.put("/api/runs/idea/:id/plans/:ideaId", localOnly, (req, res) => {
   const dir = runDir("idea", String(req.params.id)), sheet = Sheet.safeParse(req.body);
-  if (!dir) return void res.status(404).json({ error: "not found" });
+  if (!dir) return void res.status(404).json({ error: "There's no such run. It may have been deleted." });
   if (!sheet.success) return void res.status(400).json({ error: "That's more than fits on the sheet, so it wasn't saved. Keep each note under 300 characters." });
   if (!saveSheet(dir, String(req.params.ideaId), sheet.data)) return void res.status(409).json({ error: "This week is over. Reload the page." });
   res.json({ ok: true });
@@ -397,7 +418,7 @@ app.put("/api/runs/idea/:id/plans/:ideaId", localOnly, (req, res) => {
 
 app.post("/api/runs/idea/:id/tests", localOnly, async (req, res) => {
   const id = String(req.params.id), dir = runDir("idea", id);
-  if (!dir) return void res.status(404).json({ error: "not found" });
+  if (!dir) return void res.status(404).json({ error: "There's no such run. It may have been deleted." });
   const plan = IdeaId.safeParse(req.body?.ideaId).success ? activePlan(dir, req.body.ideaId) : undefined;
   const p = z.object({ ideaId: IdeaId, happened: z.string().trim().min(plan && filledIn(plan) ? 0 : 10).max(MAX_HAPPENED) }).safeParse(req.body);
   if (!p.success) return void res.status(400).json({ error: String(req.body?.happened ?? "").length > MAX_HAPPENED ? `Keep it under ${MAX_HAPPENED.toLocaleString("en")} characters.` : "Say what you did, how many people you asked and what they did." });

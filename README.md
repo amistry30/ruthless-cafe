@@ -133,9 +133,23 @@ This opens the cafe in your browser. The first time, a pop-up explains how it wo
 - **It only works on your own computer.** Starting agents is switched off unless the dashboard listens on `127.0.0.1`, and requests from other websites are refused.
 - **One run at a time.** **Stop** ends it and everything it started, and so does closing the dashboard.
 
+#### Showing someone an idea
+
+**Download to share**, under an idea, makes one file you can send to a friend or a possible partner. It opens in any browser, without the internet. It has that one idea: its score, the reactions, the risk, the test and what's already out there. It leaves out the other ideas, your answers on the form and what you wrote about your tests. The idea's own text can still mention some of that, so read the file before you send it.
+
+#### Your ideas
+
+**Your ideas** at the top lists every idea from every brainstorm, best first: the ones you're testing, the ones worth testing, and the ones that were cut. A test with real people counts for more than the first verdict, so an idea the critic told you to stop moves to the cut ones. Startups and passion projects are kept apart because they're scored on different things. It's made from saved results, so it uses no Claude.
+
+#### Finding a reason to exist
+
+Every report says whether the site has a reason to exist next to the similar ones it found. **Find a better reason** goes one step further. You can say what you know or have that those sites don't, and you get the best case for using something else, then up to three reasons people could have to pick yours: who it's for, a sentence for the page, which sites it beats, whether it's true today, the biggest risk and a test for this week. It may also say there isn't one. Each comes with a prompt for Claude Code that won't put a sentence on your page before it's true.
+
+It only knows what was seen on the similar sites, so check a rival yourself before you say it can't do something. It's one question to Claude, without web search, and it works on reports you already have.
+
 #### Two sites side by side
 
-Grade your site and a rival's, then open **Graded sites** and press **Compare** (or do it from **Similar sites** in a report). You see both scores, both homepages, where the points went and which automated checks only one of them passes. It's made from the two saved reports, so it uses no Claude. Each site was graded by itself. A gap of 5 points or less is called too close, because grading the same site twice can differ by that much.
+Grade your site and a rival's, then open **Graded sites** and press **Compare** (or do it from **Reason to exist** in a report). You see both scores, both homepages, where the points went and which automated checks only one of them passes. It's made from the two saved reports, so it uses no Claude. Each site was graded by itself. A gap of 5 points or less is called too close, because grading the same site twice can differ by that much.
 
 #### Fixing your site from the cafe
 
@@ -283,7 +297,7 @@ It's written down as you described it, gaps included, and judged next to three v
 
 **Without a plan,** open **Tried the test? Get a new score** under the idea and say what happened. The critic judges only that idea again, which uses far less than a new brainstorm. What people did counts, what they said counts for little, and the score can go down. One report can lift a category by two points at most, and only with a reason.
 
-The report is saved to `data/ideas/<id>/ideas.md` (the cafe can replay the session), and later sessions avoid repeating earlier ideas. **The reactions are simulated:** they find objections, but only real people can show that anyone wants the idea.
+The report is saved to `data/ideas/<id>/ideas.md` (the cafe can replay the session), and later sessions avoid repeating earlier ideas. If you tested an idea and had it judged again, the next brainstorm is also told how that went: the score, the decision and the critic's summary, but not your notes or anyone's name. **The reactions are simulated:** they find objections, but only real people can show that anyone wants the idea.
 
 ## Running it with an API key instead
 

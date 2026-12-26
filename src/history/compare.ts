@@ -140,10 +140,10 @@ export function compareAudits(
     remaining: [...remaining.map((f) => `${f.title} (${f.previousSeverity})`), ...unverified.map((f) => `Unverified: ${f.title} — not seen this time, not confirmed fixed`)],
     easierToUse:
       change.meaningful && combined.delta > 0 && worse.length === 0
-        ? `Yes, measurably: the combined score changed ${change.text}, and ${fixed.length} previously reported problem(s) are verifiably fixed.`
+        ? `Yes, measurably: the combined score changed ${change.text}, and ${fixed.length} previously reported ${fixed.length === 1 ? "problem is" : "problems are"} verifiably fixed.`
         : change.meaningful && combined.delta < 0
           ? `No — it got harder to use: the combined score changed ${change.text}.`
-          : `Not meaningfully: the combined score changed ${change.text}. ${fixed.length} problem(s) verifiably fixed, ${remaining.length} still present, ${newProblems.length} new.`,
+          : `Not meaningfully: the combined score changed ${change.text}. ${fixed.length} ${fixed.length === 1 ? "problem" : "problems"} verifiably fixed, ${remaining.length} still present, ${newProblems.length} new.`,
     nextSteps: cur.report.biggestProblems.slice(0, 5).map((k) => cur.findings.find((f) => f.key === k)?.title ?? k),
   };
 
