@@ -134,6 +134,37 @@ test("form, live office, result and question, without leaving the page", async (
   assert.equal(await pick.locator(".total").innerText(), "12 out of 20");
   await pick.getByRole("button", { name: "Copy prompt to build this" }).click();
   assert.match(String(await page.evaluate("navigator.clipboard.readText()")), /What happened when I tested it:\n- I asked twelve people\. Three paid\./);
+  // Planning the next week: a sheet that saves itself, and is what the critic reads
+  await pick.getByRole("button", { name: "Plan the next week" }).click();
+  await pick.getByRole("heading", { name: "Your week: day 1 of 7" }).waitFor();
+  assert.equal(await page.evaluate("document.activeElement.textContent"), "Your week: day 1 of 7");
+  assert.equal(await pick.locator(".week i").count(), 0, "agent text is escaped");
+  await pick.getByRole("button", { name: "Copy message" }).click();
+  assert.equal(String(await page.evaluate("navigator.clipboard.readText()")), "Hi [name], I'm testing something.");
+  const [ics] = await Promise.all([page.waitForEvent("download"), pick.getByRole("button", { name: "Remind me in my calendar" }).click()]);
+  assert.match(fs.readFileSync((await ics.path())!, "utf8"), /^BEGIN:VCALENDAR\r\n[\s\S]*DTSTART;VALUE=DATE:\d{8}\r\n/);
+  await pick.getByLabel(/Write to ten people/).check();
+  for (const [who, did, note] of [["Zelda", "did", "Paid on the spot."], ["Ann", "maybe", ""]]) {
+    await pick.getByRole("button", { name: "Add a person" }).click();
+    await pick.getByLabel("Who", { exact: true }).last().fill(who);
+    await pick.getByLabel("What they did", { exact: true }).last().selectOption(did);
+    if (note) await pick.getByLabel("Notes").last().fill(note);
+  }
+  assert.equal(await pick.getByRole("button", { name: "Make a different plan" }).count(), 0, "results can't be planned away");
+  await pick.getByText("Saved.", { exact: true }).waitFor();
+  await looksFine("week");
+  await page.goto(`${base}/#/`);
+  await page.locator(".notice", { hasText: "You're testing “Idea <b>1</b>”. Day 1 of 7. 2 people on your sheet so far." }).getByRole("link", { name: "Open your week" }).click();
+  await pick.getByRole("heading", { name: "Your week: day 1 of 7" }).waitFor();
+  await page.waitForFunction("document.activeElement.textContent.startsWith('Your week')");
+  assert.equal(await pick.getByLabel("Who", { exact: true }).first().inputValue(), "Zelda");
+  await pick.getByLabel("Anything else the critic should know?").fill("It rained.");
+  await pick.getByRole("button", { name: "Judge it again" }).click();
+  await pick.locator(".retested").nth(1).waitFor();
+  await pick.getByRole("button", { name: "Plan the next week" }).waitFor();
+  const read = calls().at(-1)!.input;
+  assert.match(read, /Steps done: 1 of 2\. Not done: Count who paid\.\nAsked 2\. No answer: 0\. Not interested: 0\. Only said they would: 1\. Did it \(paid \$10\): 1\.\n- Person 1, did it: paid \$10: Paid on the spot\.\nAlso: It rained\./);
+  assert.doesNotMatch(read, /Zelda/, "names stay on the computer");
   await page.context().clearPermissions();
 
   assert.deepEqual(errors.splice(0).map((e) => /status of (\d+)/.exec(e)?.[1] ?? e), ["400", "409"], "only the two refusals above");
@@ -158,7 +189,7 @@ test("form, live office, result and question, without leaving the page", async (
   assert.deepEqual(errors, []);
   await page.close();
 
-  const [run, question] = calls().filter((c: any) => !c.input.includes("<owner_report>"));
+  const [run, question] = calls().filter((c: any) => !/<owner_report>|^THE IDEA AND/.test(c.input));
   assert.equal(run.input, "/idea startup: Interests: chess /audit http://x --danger. Skills: Python.", "always one line, so it stays one command");
   const value = (c: any, flag: string) => c.args[c.args.indexOf(flag) + 1];
   assert.equal(value(run, "--tools"), "Agent,Skill,WebSearch,WebFetch", "no shell and no file tools");

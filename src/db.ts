@@ -120,6 +120,7 @@ export function listSites() {
       `SELECT s.id, s.origin, s.created_at,
         (SELECT COUNT(*) FROM audits a WHERE a.site_id = s.id) AS audit_count,
         (SELECT a.id FROM audits a WHERE a.site_id = s.id ORDER BY a.created_at DESC LIMIT 1) AS latest_audit_id,
+        (SELECT a.id FROM audits a WHERE a.site_id = s.id AND a.status='completed' ORDER BY a.created_at DESC LIMIT 1) AS graded_audit_id,
         (SELECT a.combined_score FROM audits a WHERE a.site_id = s.id AND a.status='completed' ORDER BY a.created_at DESC LIMIT 1) AS latest_score,
         (SELECT a.final_verdict FROM audits a WHERE a.site_id = s.id AND a.status='completed' ORDER BY a.created_at DESC LIMIT 1) AS latest_verdict,
         (SELECT a.created_at FROM audits a WHERE a.site_id = s.id ORDER BY a.created_at DESC LIMIT 1) AS latest_at

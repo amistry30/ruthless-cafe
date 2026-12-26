@@ -134,6 +134,10 @@ ol.ranked, ul.ranked { padding-left: 26px; } .ranked li { margin-bottom: 16px; }
 .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .compare figure { margin: 0; } .compare img { width: 100%; border: 1px solid var(--border); cursor: zoom-in; max-height: 260px; object-fit: cover; object-position: top; }
 .compare figcaption { font-size: 18px; }
+.versus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 48px; overflow-wrap: anywhere; } .versus h2, .versus h3 { margin-top: 0; } .versus figure { margin: 0; } .versus .verdict { margin-top: 14px; }
+.look { display: block; width: 100%; padding: 0; border-width: 1px; border-radius: 0; cursor: zoom-in; } .look img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; }
+@media (max-width: 700px) { .versus { grid-template-columns: minmax(0, 1fr); } .versus.scores, .versus.shots { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } .scores h2 { font-size: 22px; } .scores .bigscore { width: 120px; } .scores .bigscore b { font-size: 64px; } .scores p.verdict { font-size: 24px; } }
+.versusform { align-items: end; margin-top: 18px; } .versusform label { margin-top: 0; } .versusform select { max-width: 100%; font: inherit; padding: 9px 10px; border: 1.5px solid var(--ink); border-radius: 3px; background: #fff; color: var(--text); }
 .status-fixed-verified { color: var(--good); font-weight: 700; } .status-still-present, .status-worse { color: var(--critical); font-weight: 700; } .status-improved { color: var(--warning); font-weight: 700; } .status-not-re-observed { font-weight: 700; }
 
 .log { background: var(--tint); border-radius: 4px; padding: 16px; max-height: 420px; overflow: auto; font-size: 18px; }
@@ -202,3 +206,10 @@ pre.prompt { white-space: pre-wrap; word-break: break-word; font: 15px/1.55 var(
 .see { font-size: 18px; padding: 3px 10px; margin: 6px 0; }
 @media (max-width: 600px) { body { font-size: 19px; } h1 { font-size: 38px; } main { padding: 22px 16px 64px; } .top { padding: 8px 16px 30px; } .brand { font-size: 25px; } .brand img { width: 44px; height: 44px; } .provider { margin-left: 0; } .card { padding: 16px; } }
 .pay .small { margin: 0; } .pay fieldset { flex-direction: column; gap: 12px; } .pay .key { margin: 14px 0; } .pay .key[hidden] { display: none; } .pay .row { margin-top: 14px; }
+/* A week of testing an idea */
+.week { border-top: 1.5px solid var(--ink); margin-top: 18px; padding-top: 4px; } .week h4 { font-size: 22px; margin: 14px 0 4px; } .week h4:focus { outline: none; } .week h5 { font-size: 20px; margin: 20px 0 6px; }
+.week .steps { list-style: none; padding: 0; margin: 0; } .week .steps li { margin: 0 0 4px; max-width: none; } .week .steps label { display: flex; gap: 10px; align-items: start; font-weight: 400; margin: 0; padding: 4px 0; } .week .steps input { margin-top: 6px; } .week .steps input:checked + span { color: var(--muted); }
+.week .message { white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); padding: 12px 14px; margin: 6px 0 10px; }
+.sheet { border: 1px solid var(--border); padding: 12px; margin: 0 0 10px; display: grid; grid-template-columns: minmax(110px, 1fr) minmax(170px, 1.4fr) auto; gap: 8px; } .sheet input, .sheet select { min-width: 0; width: 100%; font: inherit; padding: 8px 10px; border: 1.5px solid var(--ink); border-radius: 3px; background: #fff; color: var(--text); } .sheet .note { grid-column: 1 / -1; }
+@media (max-width: 600px) { .sheet { grid-template-columns: minmax(0, 1fr); } .sheet button { order: 1; justify-self: start; } }
+.week [hidden] { display: none; }

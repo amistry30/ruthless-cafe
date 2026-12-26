@@ -7,13 +7,14 @@ import { readRecheck } from "./recheck.js";
 import { buildIdeaPrompts, type IdeaPromptRecord } from "./report/ideaPrompts.js";
 import { toMarkdown } from "./report/markdown.js";
 import { RUBRICS, type IdeaGoal } from "./ideas.js";
+import { dayOf, readPlans, testing } from "./plan.js";
 import { readTests, testsMarkdown } from "./retest.js";
 import { readScene, recordScene, SCENE_FILE, sceneFromIdeas, sceneFromReport, type IdeaRecord, type SceneEvent } from "./scene.js";
 import type { AuditReport, Evidence } from "./types.js";
 
 /** Audits and idea sessions as the office page sees them. */
 export type RunKind = "audit" | "idea" | "fix" | "recheck";
-export interface Run { kind: RunKind; id: string; title: string; status: "running" | "completed" | "failed"; createdAt: string; score: number | null; /** For a brainstorm: its best idea. */ best?: { title: string; total: number }; /** For an idea somebody brought: how that one did. */ own?: { total: number; picked: boolean } }
+export interface Run { kind: RunKind; id: string; title: string; status: "running" | "completed" | "failed"; createdAt: string; score: number | null; /** For a brainstorm: its best idea. */ best?: { title: string; total: number }; /** For an idea somebody brought: how that one did. */ own?: { total: number; picked: boolean }; /** An idea being tried out with real people this week. */ testing?: { ideaId: string; title: string; day: number; asked: number } }
 
 const ID: Record<RunKind, RegExp> = { audit: /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/, idea: /^[a-f0-9]{8}$/, fix: /^[a-f0-9]{8}$/, recheck: /^[a-f0-9]{8}$/ };
 const FOLDER: Record<RunKind, string> = { audit: "audits", idea: "ideas", fix: "fixes", recheck: "rechecks" };
@@ -57,13 +58,14 @@ export function getRun(kind: RunKind, id: string): Run | null {
   const rec = ideaRecord(dir);
   if (!rec && !events.length) return null;
   const alive = !quietlyDied(dir, events);
+  const week = rec && testing(dir), trying = week ? { testing: { ...week, title: rec.ideas.find((i) => i.id === week.ideaId)?.title ?? "" } } : {};
   const goal = rec?.profile.goal ?? (/startup/i.test(events[0]?.action ?? "") ? "startup" : "passion");
   if (rec?.profile.ownIdea) {
     const total = ideaTotals(dir, rec)("I1");
-    return { kind, id, title: `${goal === "startup" ? "Startup idea" : "Passion project"}: ${rec.ideas[0]?.title ?? ""}`, status: "completed", createdAt: rec.createdAt, score: null, own: { total, picked: rec.verdict.picks.some((p) => p.idea_id === "I1") } };
+    return { kind, id, title: `${goal === "startup" ? "Startup idea" : "Passion project"}: ${rec.ideas[0]?.title ?? ""}`, status: "completed", createdAt: rec.createdAt, score: null, own: { total, picked: rec.verdict.picks.some((p) => p.idea_id === "I1") }, ...trying };
   }
   const about = String(rec?.profile.interests ?? "").replace(/\s+/g, " ").trim(), name = /^Judging/.test(events[0]?.action ?? "") ? (goal === "startup" ? "Your startup idea" : "Your passion project") : goal === "startup" ? "Startup ideas" : "Passion-project ideas";
-  return { kind, id, title: about ? `${name}: ${about.length > 60 ? `${about.slice(0, 60).replace(/\s+\S*$/, "").replace(/[.,;:]+$/, "")}…` : about}` : name, status: rec ? "completed" : alive ? "running" : "failed", createdAt: rec?.createdAt ?? events[0]?.at ?? "", score: null, ...(rec ? { best: bestIdea(dir, rec) } : {}) };
+  return { kind, id, title: about ? `${name}: ${about.length > 60 ? `${about.slice(0, 60).replace(/\s+\S*$/, "").replace(/[.,;:]+$/, "")}…` : about}` : name, status: rec ? "completed" : alive ? "running" : "failed", createdAt: rec?.createdAt ?? events[0]?.at ?? "", score: null, ...(rec ? { best: bestIdea(dir, rec) } : {}), ...trying };
 }
 
 /** An idea's score, counting what was reported about its test. */
@@ -157,7 +159,7 @@ export function ideaResult(id: string): unknown {
   if (!rec) return null;
   // Built when asked for, so sessions from before there were prompts have them too
   const tests = readTests(dir);
-  return { ...rec, criteria: RUBRICS[rec.profile.goal as IdeaGoal]?.map(({ id, label }) => ({ id, label })) ?? [], tests, prompts: buildIdeaPrompts(rec as unknown as IdeaPromptRecord, tests) };
+  return { ...rec, criteria: RUBRICS[rec.profile.goal as IdeaGoal]?.map(({ id, label }) => ({ id, label })) ?? [], tests, plans: readPlans(dir).filter((p) => !p.judgedAt).map((p) => ({ ...p, day: dayOf(p.at) })), prompts: buildIdeaPrompts(rec as unknown as IdeaPromptRecord, tests) };
 }
 export const recheckResult = (id: string) => { const dir = runDir("recheck", id); return dir ? readRecheck(dir) : null; };
 export function reportText(kind: RunKind, id: string): string | null {

@@ -62,10 +62,10 @@ Reply with only a JSON object, in plain words the owner will read:
 const line = (t: unknown) => String(t ?? "").replace(/\s+/g, " ").trim();
 const current = (r: Record_, tests: IdeaTest[], id: string) => tests.filter((t) => t.ideaId === id).at(-1)?.scores ?? r.verdict.ratings.find((x) => x.idea_id === id)?.scores;
 
-export function retestInput(record: unknown, tests: IdeaTest[], id: string, happened: string): string | null {
-  const r = record as Record_;
-  const i = r.ideas.find((x) => x.id === id), scores = current(r, tests, id);
-  if (!i || !scores) return null;
+/** One idea, its owner and its test, a line each. */
+export function ideaFacts(record: unknown, id: string): string[] | null {
+  const r = record as Record_, i = r.ideas.find((x) => x.id === id);
+  if (!i) return null;
   const pick = r.verdict.picks.find((p) => p.idea_id === id), cut = r.verdict.cut.find((c) => c.idea_id === id), seen = r.research[id];
   const rows: [string, unknown][] = [
     ["Idea", `${i.title}. ${i.pitch}`], ["For", i.audience], ["Problem", i.problem], ["First version", i.first_version], ["Unchecked assumption", i.key_assumption],
@@ -75,9 +75,15 @@ export function retestInput(record: unknown, tests: IdeaTest[], id: string, happ
     ["Why the critic scored it this way", r.verdict.ratings.find((x) => x.idea_id === id)?.reason],
     ...(pick ? [["Biggest risk", pick.biggest_risk], ["The test", pick.test_this_week], ["Keep going if", pick.keep_going_if], ["Stop if", pick.stop_if]] as [string, unknown][] : [["Why it was cut", cut?.reason]] as [string, unknown][]),
   ];
+  return rows.map(([k, v]) => `- ${k}: ${line(v)}`);
+}
+
+export function retestInput(record: unknown, tests: IdeaTest[], id: string, happened: string): string | null {
+  const r = record as Record_, facts = ideaFacts(record, id), scores = current(r, tests, id);
+  if (!facts || !scores) return null;
   return [
     "CRITERIA AND CURRENT SCORES", ...RUBRICS[r.profile.goal].map((c) => `- ${c.id}: ${scores[c.id]}/5 now. It means ${c.means}.`), "",
-    "THE IDEA", ...rows.map(([k, v]) => `- ${k}: ${line(v)}`), "",
+    "THE IDEA", ...facts, "",
     ...tests.filter((t) => t.ideaId === id).map((t) => `EARLIER REPORT (${t.at.slice(0, 10)}), already counted: ${line(t.happened)}`),
     `<owner_report>\n${happened.replaceAll("</owner_report>", "")}\n</owner_report>`,
   ].join("\n");

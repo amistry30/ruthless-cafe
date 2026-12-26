@@ -32,6 +32,10 @@ else if (args.includes("--restricted")) {
   fs.symlinkSync("/etc/hostname", "link.html");
   await wait(2500);
   finish("FIXED | Headline says nothing | It now says what you do\n**SKIPPED** | Slow homepage | The cause isn't in this code\nOWNER | Your phone number | pages/help.html");
+} else if (input.startsWith("THE IDEA AND ITS OWNER")) {
+  limit({});
+  await wait(300);
+  finish(JSON.stringify({ with_people: true, find: "Ten people who play <i>chess</i>.", message: "Hi [name], I'm testing something.", questions: ["What did you do last time?"], steps: [{ when: "Day 1", what: "Write to ten people." }, { when: "Day 7", what: "Count who paid." }], proof: "paid $10", enough: "Keep going if 3 of 10 pay. Stop if nobody does." }));
 } else if (input.includes("<owner_report>")) {
   limit({});
   await wait(300);

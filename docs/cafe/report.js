@@ -2,7 +2,7 @@ import { sprite } from "./sprites.js";
 // The audit report, shared by the report page and the cafe. Everything from audited sites / AI is escaped.
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const PERSONA = { inexperienced: "Inexperienced", impatient: "Impatient", skeptical: "Skeptical" };
-const CATS = [
+export const CATS = [
   ["understanding", "Ease of Understanding", 20], ["navigation", "Navigation and Usability", 20], ["accessibility", "Accessibility and Inclusivity", 20],
   ["purpose", "Clarity of Purpose", 15], ["trust", "User Trust and Confidence", 10], ["originality", "Originality and Reason to Exist", 15],
 ];
@@ -10,7 +10,7 @@ export const fmtDate = (s) => (s ? new Date(s).toLocaleString([], { dateStyle: "
 export const vclass = (v) => `v-${String(v).replace(/\s+/g, "-")}`;
 export const delta = (d) => (d > 0 ? `<span class="delta-up">up ${d}</span>` : d < 0 ? `<span class="delta-down">down ${-d}</span>` : `<span class="muted">same</span>`);
 
-const shotUrl = (auditId, file) => `/files/${auditId}/${encodeURIComponent(file)}`;
+export const shotUrl = (auditId, file) => `/files/${auditId}/${encodeURIComponent(file)}`;
 function thumbs(ids, a) {
   const items = ids.map((id) => a.evidence.find((e) => e.id === id)).filter(Boolean);
   if (!items.length) return "";
@@ -137,7 +137,7 @@ const bare = (u) => String(u ?? "").replace(/^https?:\/\/(www\.)?|\/$/g, "");
 const outcome = (o) => ({ succeeded: "Got it done", gave_up: "Gave up", step_limit: "Ran out of time", stopped_for_safety: "Stopped for safety", error: "Hit an error" })[o] ?? o;
 const USE = { "would use": "v-Good", "might use": "v-Mediocre" };
 
-export function showReport(main, a, { rerun }) {
+export function showReport(main, a, { rerun, versus = "" }) {
   const r = a.report;
   const byKey = Object.fromEntries(r.findings.map((f) => [f.key, f]));
   const p = r.progress;
@@ -208,6 +208,7 @@ export function showReport(main, a, { rerun }) {
 
   <h2 id="competitors">Similar sites</h2>
   ${renderCompetitors(r.competitors, a)}
+  ${versus}
 
   <h2 id="a11y">Accessibility</h2>
   <p>${esc(r.accessibility.automatedSummary)}</p><p class="muted">${esc(r.accessibility.disclaimer)}</p>

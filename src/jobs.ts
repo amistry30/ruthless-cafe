@@ -8,6 +8,7 @@ import { config } from "./config.js";
 import { officeFixerPrompt, RECHECK_TOOLS, recheckerPrompt } from "./agents/templates.js";
 import { createFix, finishFix, siteCopy } from "./fixes.js";
 import { MAX_RUN_USD, payingKey } from "./pay.js";
+import { activePlan, closePlan, filledIn, PLAN_PROMPT, planInput, sheetReport, startPlan, type IdeaPlan } from "./plan.js";
 import { judged, readTests, retestInput, RETEST_PROMPT, saveTest, type IdeaTest } from "./retest.js";
 import { recordScene } from "./scene.js";
 import { dropForm, failRun, getRun, ideaResult, linkedRun, reportText, runDir, saveForm, saveRunUsage, type RunKind, type RunUsage } from "./runs.js";
@@ -326,15 +327,27 @@ export async function ask(kind: RunKind, id: string, question: string, onText: (
   return answer;
 }
 
-/** The owner tried an idea's test: the critic judges that one idea again. */
+/** Turns an idea's test into a week of steps, and starts that week. */
+export async function planWeek(id: string, ideaId: string): Promise<IdeaPlan> {
+  const dir = runDir("idea", id), record = dir && ideaResult(id), input = dir && record ? planInput(record, dir, ideaId) : null;
+  if (!dir || !input) throw new JobError("That idea isn't part of this brainstorm.");
+  const plan = startPlan(dir, ideaId, await oneQuestion("sonnet", PLAN_PROMPT, input));
+  if (!plan) throw new JobError("The plan couldn't be read, so nothing was saved. Try again.");
+  return plan;
+}
+
+/** The owner tried an idea's test: the critic judges that one idea again, on their sheet if they kept one. */
 export async function retest(id: string, ideaId: string, happened: string): Promise<IdeaTest> {
   const dir = runDir("idea", id), record = dir && ideaResult(id);
   if (!dir || !record) throw new JobError("That brainstorm has no result.");
+  const plan = activePlan(dir, ideaId);
+  if (plan && filledIn(plan)) happened = [sheetReport(plan), happened && `Also: ${happened}`].filter(Boolean).join("\n");
   const tests = readTests(dir), input = retestInput(record, tests, ideaId, happened);
   if (!input) throw new JobError("That idea isn't part of this brainstorm.");
   const result = judged(record, tests, ideaId, happened, await oneQuestion("opus", RETEST_PROMPT, input));
   if (!result) throw new JobError("The critic's answer couldn't be read, so nothing was changed. Try again.");
   saveTest(dir, result);
+  closePlan(dir, ideaId);
   return result;
 }
 export const stopAsking = () => { if (asking) kill(asking); };

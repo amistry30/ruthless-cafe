@@ -1,6 +1,7 @@
 // The controls around the cafe: start a run, read what came out of it, ask about it.
 import { fixForm } from "./fix.js";
 import { payWith } from "./pay.js";
+import { planButton, week, weekHtml } from "./plan.js";
 import { esc, promptBlock, showSummary } from "./report.js";
 
 const SAVED = "ruthless-idea-form", TAB = "ruthless-tab";
@@ -181,31 +182,46 @@ const testResult = (t) => `<div class="retested" tabindex="-1"><p><b>After your 
   ${t.changes.length ? `<ul class="small">${t.changes.map((c) => `<li><b>${esc(c.label)} went ${c.to > c.from ? "up" : "down"} from ${c.from} to ${c.to}.</b> ${esc(c.because)}</li>`).join("")}</ul>` : ""}<p><b>Next:</b> ${esc(t.next)}</p>
   <details><summary>What you told the critic on ${esc(new Date(t.at).toLocaleDateString([], { month: "short", day: "numeric" }))}</summary><p class="small said">${esc(t.happened)}</p></details></div>`;
 
-/** Under each idea worth testing: say how the test went, and only that idea is judged again. */
+/** Under each idea: plan a week to test it, then say how that went, and only that idea is judged again. */
 function testForms(el, api, id, d) {
-  for (const card of el.querySelectorAll(".pick")) {
+  let goTo;
+  try { goTo = sessionStorage.getItem("ruthless-week"); sessionStorage.removeItem("ruthless-week"); } catch { /* private window */ }
+  for (const card of el.querySelectorAll(".pick")) follow(card);
+  if (goTo) { const h = el.querySelector(`[data-idea="${CSS.escape(goTo)}"] .week h4`); h?.scrollIntoView(); h?.focus({ preventScroll: true }); }
+
+  function follow(card) {
     const ideaId = card.dataset.idea, slot = card.querySelector(".testform"), box = `t-${ideaId}`;
-    slot.innerHTML = `<details><summary>${(d.tests ?? []).some((t) => t.ideaId === ideaId) ? "Tested it again?" : card.hasAttribute("data-cut") ? "Know something the critic doesn't?" : "Tried the test?"} Get a new score</summary><form novalidate>
-      <label for="${box}">What happened?</label><textarea id="${box}" data-max="3000" aria-describedby="${box}-n" placeholder="I messaged 12 organizers. 7 replied, and 3 paid $20 for next month."></textarea><p class="count" id="${box}-n"></p>
-      <p class="hint">Count what people did, not what they said they'd do. The score can go down too. This takes a few seconds and uses far less than a new brainstorm.</p><button class="primary">Judge it again</button><p class="error" role="alert"></p><p class="sr-only" role="status"></p></form></details>`;
-    const input = slot.querySelector("textarea"), button = slot.querySelector("button"), error = slot.querySelector(".error"), status = slot.querySelector("[role=status]");
+    const last = (d.tests ?? []).filter((t) => t.ideaId === ideaId).at(-1), plan = (d.plans ?? []).find((p) => p.ideaId === ideaId);
+    const canPlan = last ? last.decision !== "stop" : !card.hasAttribute("data-cut");
+    const form = `<form novalidate>
+      <label for="${box}">${plan ? "Anything else the critic should know?" : "What happened?"}</label><textarea id="${box}" class="${plan ? "short" : ""}" data-max="3000" aria-describedby="${box}-n"${plan ? "" : ` placeholder="I messaged 12 organizers. 7 replied, and 3 paid $20 for next month."`}></textarea><p class="count" id="${box}-n"></p>
+      <p class="hint">${plan ? "Put any other numbers your steps asked for here, because missing ones count against the idea. The critic also reads your sheet, without the names in the name boxes." : "Count what people did, not what they said they'd do."} The score can go down too. This takes a few seconds and uses far less than a new brainstorm.</p><button class="primary">Judge it again</button><p class="error" role="alert"></p><p class="sr-only" role="status"></p></form>`;
+    slot.innerHTML = plan ? `${weekHtml(plan)}${form}`
+      : `${canPlan ? planButton(!!last) : ""}<details><summary>${last ? "Tested it again?" : card.hasAttribute("data-cut") ? "Know something the critic doesn't?" : "Tried the test?"} Get a new score</summary>${form}</details>`;
+    const saved = week(slot, api, id, ideaId, plan, (p) => {
+      d.plans = [...(d.plans ?? []).filter((x) => x.ideaId !== ideaId), p];
+      follow(card);
+      slot.querySelector(".week h4").focus();
+    });
+    const input = slot.querySelector("textarea[data-max='3000']"), f = input.closest("form"), button = f.querySelector("button"), error = f.querySelector(".error"), status = f.querySelector("[role=status]");
     counter(input);
-    slot.querySelector("form").onsubmit = async (e) => {
+    f.onsubmit = async (e) => {
       e.preventDefault();
       if (button.disabled) return;
       button.disabled = true;
       error.textContent = "";
       button.textContent = status.textContent = "The critic is reading…";
       try {
+        await saved();
         const t = await api(`/api/runs/idea/${id}/tests`, { method: "POST", body: JSON.stringify({ ideaId, happened: input.value }) });
         card.querySelector(".tested").insertAdjacentHTML("beforeend", testResult(t));
         card.querySelector(".total").textContent = `${t.total} out of 20`;
         const marks = card.querySelector(".marks");
         if (marks) marks.textContent = d.criteria.map((c) => `${c.label} ${t.scores[c.id]}`).join(", ");
-        input.value = "";
-        input.dispatchEvent(new Event("input"));
-        slot.querySelector("details").open = false;
-        card.querySelector(".tested").lastElementChild.focus();
+        d.tests = [...(d.tests ?? []), t];
+        d.plans = (d.plans ?? []).filter((p) => p.ideaId !== ideaId);
+        follow(card);
+        return card.querySelector(".tested").lastElementChild.focus();
       } catch (err) {
         error.textContent = err.message;
       }

@@ -12,9 +12,10 @@ import { enqueueAudit, events, queueState } from "./queue.js";
 import { buildFixPrompts, fixPromptsMarkdown } from "./report/fixPrompts.js";
 import { shareName, toShareable } from "./report/share.js";
 import { toMarkdown } from "./report/markdown.js";
-import { ask, auditPrompt, chat, currentJob, findClaude, ideaPrompt, JobError, lastUsage, retest, shutdownJobs, startFix, startJob, stopAsking, stopJob } from "./jobs.js";
+import { ask, auditPrompt, chat, currentJob, findClaude, ideaPrompt, JobError, lastUsage, planWeek, retest, shutdownJobs, startFix, startJob, stopAsking, stopJob } from "./jobs.js";
 import { applyFix, canPick, changes, FixError, getFix, pickFolder, undoFix } from "./fixes.js";
 import { pay, setPay } from "./pay.js";
+import { activePlan, dayOf, filledIn, saveSheet, Sheet } from "./plan.js";
 import { MAX_HAPPENED } from "./retest.js";
 import { deleteRun, getRun, ideaResult, listRuns, loadScene, recheckResult, runDir, runUsage, type RunKind } from "./runs.js";
 import { readScene } from "./scene.js";
@@ -375,10 +376,30 @@ app.post("/api/runs/:kind/:id/ask", localOnly, async (req, res) => {
   res.end();
 });
 
+const IdeaId = z.string().regex(/^I\d{1,2}$/);
+app.post("/api/runs/idea/:id/plans", localOnly, async (req, res) => {
+  const id = String(req.params.id), ideaId = IdeaId.safeParse(req.body?.ideaId), dir = runDir("idea", id);
+  if (!dir || !ideaId.success) return void res.status(404).json({ error: "not found" });
+  const now = activePlan(dir, ideaId.data);
+  if (now && filledIn(now)) return void res.status(409).json({ error: "You've already written results on this week's sheet. Get a new score first, then plan the next week." });
+  let over = false;
+  res.on("close", () => { if (!over) stopAsking(); });
+  try { const p = await planWeek(id, ideaId.data); res.json({ ...p, day: dayOf(p.at) }); } catch (e) { jobFail(res, e); }
+  over = true;
+});
+app.put("/api/runs/idea/:id/plans/:ideaId", localOnly, (req, res) => {
+  const dir = runDir("idea", String(req.params.id)), sheet = Sheet.safeParse(req.body);
+  if (!dir) return void res.status(404).json({ error: "not found" });
+  if (!sheet.success) return void res.status(400).json({ error: "That's more than fits on the sheet, so it wasn't saved. Keep each note under 300 characters." });
+  if (!saveSheet(dir, String(req.params.ideaId), sheet.data)) return void res.status(409).json({ error: "This week is over. Reload the page." });
+  res.json({ ok: true });
+});
+
 app.post("/api/runs/idea/:id/tests", localOnly, async (req, res) => {
-  const id = String(req.params.id);
-  const p = z.object({ ideaId: z.string().regex(/^I\d{1,2}$/), happened: z.string().trim().min(10).max(MAX_HAPPENED) }).safeParse(req.body);
-  if (!runDir("idea", id)) return void res.status(404).json({ error: "not found" });
+  const id = String(req.params.id), dir = runDir("idea", id);
+  if (!dir) return void res.status(404).json({ error: "not found" });
+  const plan = IdeaId.safeParse(req.body?.ideaId).success ? activePlan(dir, req.body.ideaId) : undefined;
+  const p = z.object({ ideaId: IdeaId, happened: z.string().trim().min(plan && filledIn(plan) ? 0 : 10).max(MAX_HAPPENED) }).safeParse(req.body);
   if (!p.success) return void res.status(400).json({ error: String(req.body?.happened ?? "").length > MAX_HAPPENED ? `Keep it under ${MAX_HAPPENED.toLocaleString("en")} characters.` : "Say what you did, how many people you asked and what they did." });
   let over = false;
   res.on("close", () => { if (!over) stopAsking(); });

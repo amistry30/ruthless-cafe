@@ -133,6 +133,10 @@ This opens the cafe in your browser. The first time, a pop-up explains how it wo
 - **It only works on your own computer.** Starting agents is switched off unless the dashboard listens on `127.0.0.1`, and requests from other websites are refused.
 - **One run at a time.** **Stop** ends it and everything it started, and so does closing the dashboard.
 
+#### Two sites side by side
+
+Grade your site and a rival's, then open **Graded sites** and press **Compare** (or do it from **Similar sites** in a report). You see both scores, both homepages, where the points went and which automated checks only one of them passes. It's made from the two saved reports, so it uses no Claude. Each site was graded by itself. A gap of 5 points or less is called too close, because grading the same site twice can differ by that much.
+
 #### Fixing your site from the cafe
 
 Under an audit's result, press **Fix this in my code** and choose the folder with your website's code.
@@ -275,7 +279,9 @@ It's written down as you described it, gaps included, and judged next to three v
 
 **To start building one,** press **Copy prompt to build this** under it in the cafe, make an empty folder, open Claude Code there and paste. The prompt covers the idea, your skills, the risks and the test. It prepares the test first and builds the first version when you say so. The prompts are also in `data/ideas/<id>/prompts.md`, and making them uses none of your plan.
 
-**After you've tried the test,** open **Tried the test? Get a new score** under the idea and say what happened. The critic judges only that idea again, which uses far less than a new brainstorm. What people did counts, what they said counts for little, and the score can go down. One report can lift a category by two points at most, and only with a reason.
+**Testing it with real people:** **Plan my week**, under an idea worth testing, turns its test into day-by-day steps, a message to adapt, questions to ask and a sheet for what people do. The sheet saves itself, and the front page shows which day you're on. You send every message yourself. Press **Judge it again** when the week is over: the cafe adds up the sheet and the critic scores the idea on it. What you type in the name boxes stays on your computer; your notes go to Claude. Then you can plan the next week.
+
+**Without a plan,** open **Tried the test? Get a new score** under the idea and say what happened. The critic judges only that idea again, which uses far less than a new brainstorm. What people did counts, what they said counts for little, and the score can go down. One report can lift a category by two points at most, and only with a reason.
 
 The report is saved to `data/ideas/<id>/ideas.md` (the cafe can replay the session), and later sessions avoid repeating earlier ideas. **The reactions are simulated:** they find objections, but only real people can show that anyone wants the idea.
 

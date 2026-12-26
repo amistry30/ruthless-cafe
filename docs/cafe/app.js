@@ -2,6 +2,7 @@
 import { removable, removeButton } from "./remove.js";
 import { renderOffice } from "./office.js";
 import { delta, esc, fmtDate, PERSONA, showReport, vclass } from "./report.js";
+import { versusForm, versusHtml, wireVersus } from "./versus.js";
 import { welcome, welcomeOnce } from "./welcome.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -62,11 +63,12 @@ async function route() {
   if (!lb.hidden) closeShot();
   const h = location.hash || "#/";
   const sites = $(".navlink[href]");
-  if (/^#\/(sites?|audit)\b/.test(h)) sites.setAttribute("aria-current", "page"); else sites.removeAttribute("aria-current");
+  if (/^#\/(sites?|audit|versus)\b/.test(h)) sites.setAttribute("aria-current", "page"); else sites.removeAttribute("aria-current");
   try {
     let m;
     if ((m = h.match(/^#\/audit\/([\w-]+)/))) await renderAudit(m[1]);
     else if ((m = h.match(/^#\/site\/(\d+)/))) await renderSite(m[1]);
+    else if ((m = h.match(/^#\/versus\/([\w-]+)\/([\w-]+)/))) await renderVersus(m[1], m[2]);
     else if (h.startsWith("#/sites")) await renderSites();
     else if ((m = h.match(/^#\/office(?:\/(audit|idea|fix|recheck)\/([\w-]+))?/))) cleanup = await renderOffice({ main, api, openShot }, m[1], m[2]);
     else cleanup = await renderOffice({ main, api, openShot, ready: welcomeOnce });
@@ -95,6 +97,7 @@ async function renderSites() {
   ${sites.length ? `<div class="tablewrap"><table><thead><tr><th>Site</th><th>Latest score</th><th>Verdict</th><th>Times graded</th><th>Last graded</th></tr></thead><tbody>
     ${sites.map((s) => `<tr><td><a href="#/audit/${esc(s.latest_audit_id)}">${esc(bare(s.origin))}</a></td><td>${s.latest_score != null ? `<b>${s.latest_score}</b> out of 100` : "No score yet"}</td><td>${s.latest_verdict ? `<span class="verdict ${vclass(s.latest_verdict)}">${esc(s.latest_verdict)}</span>` : ""}</td><td><a href="#/site/${s.id}" aria-label="History of ${esc(bare(s.origin))}: graded ${s.audit_count} times">${s.audit_count}</a></td><td>${fmtDate(s.latest_at)}</td></tr>`).join("")}
   </tbody></table></div>` : `<p>No sites yet. <a href="#/">Grade your first one</a>.</p>`}
+  ${versusForm(sites) && `<h2>Put two next to each other</h2>${versusForm(sites)}`}
   <h2>${ai ? "Grade a site with your AI provider" : "Run only the automated checks"}</h2>
   <p>${ai ? "This uses the API key set up on this server, not a Claude plan." : `A quick check of things a program can measure, like speed, text size and broken links. No visitors and no opinions. For those, <a href="#/">go to the cafe</a>.`}</p>
   ${ai && cfg.originality !== "web-search" ? `<p class="notice"><b>Originality:</b> ${esc(cfg.originalityNote)}</p>` : ""}
@@ -109,6 +112,7 @@ async function renderSites() {
       <textarea id="tasks" placeholder="Find out how much a 60-minute walk costs"></textarea>
     </details>` : ""}
   </form>`;
+  wireVersus(main);
   $("#newAudit").onsubmit = async (e) => {
     e.preventDefault();
     const url = $("#url").value.trim();
@@ -143,7 +147,9 @@ async function renderAudit(id) {
   const a = await api(`/api/audits/${id}`);
   if (a.status === "completed" && a.report) {
     a.prompts = await api(`/api/audits/${id}/prompts`).catch(() => null);
-    return showReport(main, a, { rerun });
+    const sites = await api("/api/sites").catch(() => []);
+    showReport(main, a, { rerun, versus: versusForm(sites, a.id, a.siteId) });
+    return wireVersus(main);
   }
   main.innerHTML = `<p><a href="#/sites">All graded sites</a></p><h1>Checking ${esc(bare(a.url))}</h1>
     <p id="state">${a.status === "failed" ? `<span class="error">Failed: ${esc(a.error)}</span>` : `<span class="spinner" aria-hidden="true"></span> <span id="stagetxt">Working…</span> <span class="muted small">This usually takes 2 to 8 minutes.</span>`} <a href="#/office/audit/${a.id}">Watch in the cafe</a></p>
@@ -170,6 +176,12 @@ async function renderAudit(id) {
     }
   };
   cleanup = () => es.close();
+}
+
+async function renderVersus(a, b) {
+  const both = await Promise.all([a, b].map((id) => api(`/api/audits/${id}`)));
+  if (both.some((x) => !x.report)) throw new Error("One of these hasn't been graded yet, so there's nothing to compare.");
+  main.innerHTML = versusHtml(...both);
 }
 
 // ---------------- site history ----------------
